@@ -83,6 +83,7 @@ async function carregarLojas() {
 }
 
 async function carregar() {
+  erroCaptura.value = "";
   carregando.value = true;
   try {
     const paramsBase = {
@@ -120,6 +121,9 @@ async function carregar() {
     }
 
     items.value = itensAtuais;
+  } catch (erro) {
+    if (!props.modoCaptura) throw erro;
+    erroCaptura.value = erro?.response?.data?.error || erro?.message || "Não foi possível carregar o ranking";
   } finally {
     carregando.value = false;
   }
@@ -291,7 +295,8 @@ async function gerarImagemCompartilhamento() {
 const prontoParaCaptura = computed(() => !carregando.value);
 const semDados = computed(() => !items.value.length);
 
-defineExpose({ gerarImagemCompartilhamento, prontoParaCaptura, semDados });
+const erroCaptura = ref("");
+defineExpose({ gerarImagemCompartilhamento, prontoParaCaptura, semDados, erroCaptura });
 
 const subtituloPodio = computed(() => {
   const tipoLabel = tipo.value

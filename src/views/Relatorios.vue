@@ -191,6 +191,7 @@ function montarParamsRelatoriosAtivos() {
 }
 
 async function carregar() {
+  erroCaptura.value = "";
   if (carregamentoInicialConcluido.value) refreshing.value = true;
   else carregando.value = true;
   detalheOverlay.value = null;
@@ -235,6 +236,9 @@ async function carregar() {
     situacoes.value = dadosFinais.situacoes;
     classes.value = dadosFinais.classes;
     corredores.value = dadosFinais.corredores;
+  } catch (erro) {
+    if (!props.modoCaptura) throw erro;
+    erroCaptura.value = erro?.response?.data?.error || erro?.message || "Não foi possível carregar os relatórios";
   } finally {
     carregamentoInicialConcluido.value = true;
     carregando.value = false;
@@ -1069,7 +1073,9 @@ const semDados = computed(
   () => !corredoresOrdenados.value.length && !classesOrdenadas.value.length,
 );
 
+const erroCaptura = ref("");
 defineExpose({
+  erroCaptura,
   gerarImagemCorredor,
   gerarImagemClasse,
   prontoParaCaptura,

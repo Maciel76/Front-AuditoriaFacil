@@ -14,6 +14,7 @@
  */
 import { ref, shallowRef, nextTick } from "vue";
 import api from "@/services/api";
+import { capturarPaineisWhatsapp } from "@/utils/whatsappCaptura";
 
 import Dashboard from "@/views/Dashboard.vue";
 import RankingColaboradores from "@/views/RankingColaboradores.vue";
@@ -65,6 +66,7 @@ function esperarFrame() {
 async function esperarTelaPronta() {
   const limite = Date.now() + TIMEOUT_CARREGAMENTO_MS;
   while (Date.now() < limite) {
+    if (viewRef.value?.erroCaptura) throw new Error(viewRef.value.erroCaptura);
     if (viewRef.value?.prontoParaCaptura) return true;
     await new Promise((r) => setTimeout(r, 200));
   }
@@ -93,77 +95,17 @@ function desmontarPainel() {
 
 /**
  * Renderiza e captura os painéis pedidos.
- * Devolve [{ chave, blob }] apenas do que realmente virou imagem.
+ * Devolve as imagens geradas e as falhas individuais, sem interromper os demais painéis.
  */
 async function capturarPaineis(filtrosCaptura, chaves) {
-  const capturas = [];
-
-  // A contagem é reemitida a cada painel que sai do palco: quem enviou a
-  // planilha vê "2 de 4 imagens" em vez de um spinner sem fim.
-  const relatarContagem = () =>
-    emit("estado", {
-      fase: "gerando",
-      prontas: capturas.length,
-      total: chaves.length,
-    });
-
-  const precisaRelatorios =
-    chaves.includes("relatorio-corredor") ||
-    chaves.includes("relatorio-classe");
-
-  try {
-    if (chaves.includes("dashboard")) {
-      emit("progresso", "Gerando imagem do dashboard");
-      if (await montarPainel("dashboard", filtrosCaptura)) {
-        // Dia sem número nenhum vira um print de estado vazio; o grupo não
-        // ganha nada com isso.
-        if (!viewRef.value.semDados) {
-          const blob = await viewRef.value.gerarImagemCompartilhamento();
-          if (blob) capturas.push({ chave: "dashboard", blob });
-        }
-      }
-      desmontarPainel();
-      await nextTick();
-      relatarContagem();
-    }
-
-    if (chaves.includes("ranking")) {
-      emit("progresso", "Gerando imagem do ranking");
-      if (await montarPainel("ranking", filtrosCaptura)) {
-        // Pódio vazio vira um print sem conteúdo; melhor não mandar nada.
-        if (!viewRef.value.semDados) {
-          const blob = await viewRef.value.gerarImagemCompartilhamento();
-          if (blob) capturas.push({ chave: "ranking", blob });
-        }
-      }
-      desmontarPainel();
-      await nextTick();
-      relatarContagem();
-    }
-
-    if (precisaRelatorios) {
-      emit("progresso", "Gerando imagens dos relatórios");
-      // Corredor e classe saem da MESMA montagem: são duas áreas da mesma
-      // tela, e remontá-la só para o segundo print dobraria as requisições.
-      if (await montarPainel("relatorios", filtrosCaptura)) {
-        if (chaves.includes("relatorio-corredor")) {
-          const blob = await viewRef.value.gerarImagemCorredor();
-          if (blob) capturas.push({ chave: "relatorio-corredor", blob });
-        }
-        if (chaves.includes("relatorio-classe")) {
-          const blob = await viewRef.value.gerarImagemClasse();
-          if (blob) capturas.push({ chave: "relatorio-classe", blob });
-        }
-      }
-      desmontarPainel();
-      await nextTick();
-      relatarContagem();
-    }
-  } finally {
-    desmontarPainel();
-  }
-
-  return capturas;
+  return capturarPaineisWhatsapp({
+    chaves,
+    montar: (nome) => montarPainel(nome, filtrosCaptura),
+    desmontar: async () => { desmontarPainel(); await nextTick(); },
+    obterTela: () => viewRef.value,
+    progresso: (mensagem) => emit("progresso", mensagem),
+    estado: (valor) => emit("estado", valor),
+  });
 }
 
 function paramsLoja(lojaId) {
@@ -234,7 +176,7 @@ async function dispararParaAuditoria({
         ? { dataInicio: dia, dataFim: dia }
         : { periodo: periodoCaptura };
 
-    const capturas = await capturarPaineis(
+    const { capturas, falhas } = await capturarPaineis(
       {
         lojaId: lojaId || "",
         tipo: auditoria?.tipo || "",
@@ -243,7 +185,9 @@ async function dispararParaAuditoria({
       chaves,
     );
 
-    const falhasGeracao = [];
+    const falhasGeracao = falhas.flatMap((falha) =>
+      config.grupos.map((grupo) => ({ grupo: grupo.nome || grupo.jid, ...falha, ok: false })),
+    );
     if (chaves.includes("residuais")) {
       emit("progresso", "Gerando PDF dos residuais");
       try {

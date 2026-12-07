@@ -146,6 +146,7 @@ async function trocarLojaSelecionada() {
 }
 
 async function carregar() {
+  erroCaptura.value = "";
   if (dados.value) refreshing.value = true;
   else carregando.value = true;
   semDados.value   = false;
@@ -160,6 +161,9 @@ async function carregar() {
     dados.value = data;
     semDados.value = data.totalGeral.totalLidos === 0;
     dataKey.value++;
+  } catch (erro) {
+    if (!props.modoCaptura) throw erro;
+    erroCaptura.value = erro?.response?.data?.error || erro?.message || "Não foi possível carregar o dashboard";
   } finally {
     carregando.value = false;
     refreshing.value = false;
@@ -699,7 +703,8 @@ const prontoParaCaptura = computed(
   () => !carregando.value && !refreshing.value && !!dados.value,
 );
 
-defineExpose({ gerarImagemCompartilhamento, prontoParaCaptura, semDados });
+const erroCaptura = ref("");
+defineExpose({ gerarImagemCompartilhamento, prontoParaCaptura, semDados, erroCaptura });
 
 const taxaCentro = computed(() => {
   const d = dados.value;

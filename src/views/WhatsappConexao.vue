@@ -13,6 +13,7 @@ import { useAuthStore } from "@/stores/auth";
 import { useUiStore } from "@/stores/ui";
 import Loader from "@/components/Loader.vue";
 import CompartilhamentoAutomatico from "@/components/CompartilhamentoAutomatico.vue";
+import { tituloPainel } from "@/utils/whatsappPaineis";
 
 const auth = useAuthStore();
 const ui = useUiStore();
@@ -27,6 +28,8 @@ const lojaSelecionadaId = ref("");
 const carregandoLojas = ref(false);
 
 const conectando = ref(false);
+const desconectando = ref(false);
+const desvinculando = ref(false);
 const sincronizandoGrupos = ref(false);
 const salvando = ref(false);
 const enviandoTeste = ref(false);
@@ -34,6 +37,7 @@ const reenviando = ref(false);
 const detalheReenvio = ref("");
 const detalheTeste = ref("");
 const compartilhamentoRef = ref(null);
+const resultadoEnvio = ref(null);
 
 // Rascunho da configuração: só vai para a API quando o usuário salva.
 const form = ref({
@@ -103,7 +107,26 @@ const PAINEIS = [
 ];
 
 const conectado = computed(() => conexao.value?.status === "connected");
-const aguardandoQr = computed(() => conexao.value?.status === "connecting");
+const conectandoAgora = computed(() => conexao.value?.status === "connecting");
+// "Código já na tela" e "conexão sendo preparada" são esperas diferentes para
+// quem está olhando: uma pede o celular na mão, a outra pede paciência (ou
+// cancelar e tentar de novo).
+const qrNaTela = computed(
+  () => conectandoAgora.value && !!conexao.value?.qrCode,
+);
+const preparandoConexao = computed(
+  () => conectandoAgora.value && !conexao.value?.qrCode,
+);
+const temSessaoSalva = computed(() => !!conexao.value?.temSessaoSalva);
+const ocupadoConexao = computed(
+  () => conectando.value || desconectando.value || desvinculando.value,
+);
+const textoBotaoConectar = computed(() => {
+  if (qrNaTela.value) return "Gerar novo QR Code";
+  if (preparandoConexao.value) return "Começar de novo";
+  if (temSessaoSalva.value) return "Reconectar WhatsApp";
+  return "Conectar WhatsApp";
+});
 const precisaEscolherLoja = computed(
   () => auth.isSuperAdmin && !lojaSelecionadaId.value,
 );
@@ -159,6 +182,22 @@ function aplicarConexao(data) {
   };
 }
 
+/**
+ * Aplica o estado da conexão que a API devolveu, preservando o formulário.
+ *
+ * Conectar, desconectar e desvincular já respondem o estado completo, então a
+ * tela muda na hora em vez de esperar a próxima consulta do laço.
+ */
+function aplicarEstadoConexao(data) {
+  if (!data) return;
+  conexao.value = {
+    ...(conexao.value || {}),
+    ...data,
+    compartilhamentoAuto:
+      data.compartilhamentoAuto || conexao.value?.compartilhamentoAuto,
+  };
+}
+
 async function carregarLojas() {
   if (!auth.isSuperAdmin) return;
   carregandoLojas.value = true;
@@ -205,19 +244,22 @@ async function carregarGrupos() {
 }
 
 /**
- * Consulta o status em laço enquanto o QR está na tela.
+ * Acompanha a sessão enquanto a tela está aberta, inclusive depois de conectar.
  *
  * Só a API sabe quando o celular leu o código; sem essa consulta o usuário
  * ficaria olhando um QR já usado sem saber que deu certo.
  */
 function iniciarPolling() {
   pararPolling();
-  pollTimer = setInterval(async () => {
-    if (precisaEscolherLoja.value) return;
+  let consultando = false;
+  const timer = setInterval(async () => {
+    if (precisaEscolherLoja.value || consultando) return;
+    consultando = true;
     try {
       const { data } = await api.get("/whatsapp/conexao", {
         params: paramsLoja(),
       });
+      if (pollTimer !== timer) return;
       const statusAnterior = conexao.value?.status;
       // A configuração em edição não pode ser sobrescrita pelo poll: só o
       // status/QR vêm daqui, o formulário continua sendo do usuário.
@@ -225,16 +267,27 @@ function iniciarPolling() {
 
       if (data.status === "connected" && statusAnterior !== "connected") {
         ui.sucesso("WhatsApp conectado!");
-        pararPolling();
         await carregarGrupos();
       }
-      if (data.status === "disconnected" && statusAnterior === "connecting") {
-        pararPolling();
+      if (data.status === "disconnected" && statusAnterior === "connected") {
+        ui.info("O WhatsApp da loja desconectou. Reconecte antes de compartilhar.");
+      }
+      // Tentativa que morreu no meio do caminho precisa dizer por quê: sem
+      // isso o QR simplesmente sumia da tela sem explicação.
+      if (
+        data.status === "disconnected" &&
+        statusAnterior === "connecting" &&
+        data.ultimoErro
+      ) {
+        ui.erro(data.ultimoErro);
       }
     } catch {
       /* uma consulta perdida não derruba o laço */
+    } finally {
+      consultando = false;
     }
   }, INTERVALO_POLL_MS);
+  pollTimer = timer;
 }
 
 function pararPolling() {
@@ -242,11 +295,17 @@ function pararPolling() {
   pollTimer = null;
 }
 
+/** Religa o laço se ele não estiver rodando, sem reiniciar o que já roda. */
+function garantirPolling() {
+  if (!pollTimer) iniciarPolling();
+}
+
 async function conectar(novoPareamento = false) {
   if (precisaEscolherLoja.value) {
     ui.erro("Escolha a loja primeiro");
     return;
   }
+  if (ocupadoConexao.value) return;
 
   conectando.value = true;
   try {
@@ -255,40 +314,81 @@ async function conectar(novoPareamento = false) {
       { novoPareamento },
       { params: paramsLoja() },
     );
-    conexao.value = { ...conexao.value, status: data.status, qrCode: data.qrCode };
-    iniciarPolling();
-    ui.info("Abra o WhatsApp da loja e leia o QR Code");
+    aplicarEstadoConexao(data);
+    ui.info(data?.mensagem || "Abra o WhatsApp da loja e leia o QR Code");
   } catch (error) {
     ui.erro(error?.response?.data?.error || "Não foi possível iniciar a conexão");
+    // Falhou? A tela volta a mostrar o estado real, sem botão preso em
+    // "conectando" e sem QR vencido pendurado.
+    await carregarConexao();
   } finally {
     conectando.value = false;
+    garantirPolling();
   }
 }
 
+/**
+ * Descarta o pareamento salvo e começa um do zero.
+ *
+ * É a saída para número trocado e para sessão que o WhatsApp não aceita mais:
+ * sem isso, só restava mexer no servidor.
+ */
+async function novoPareamento() {
+  const ok = window.confirm(
+    "Isto descarta a sessão salva desta loja e pede um QR Code novo. Use quando o número mudou ou quando a conexão não sai do lugar. Continuar?",
+  );
+  if (!ok) return;
+  await conectar(true);
+}
+
 async function desconectar() {
+  if (ocupadoConexao.value) return;
+
+  desconectando.value = true;
   try {
-    await api.post("/whatsapp/conexao/desconectar", {}, { params: paramsLoja() });
-    pararPolling();
-    await carregarConexao();
-    ui.info("Conexão encerrada. O pareamento foi mantido.");
+    const { data } = await api.post(
+      "/whatsapp/conexao/desconectar",
+      {},
+      { params: paramsLoja() },
+    );
+    aplicarEstadoConexao(data);
+    ui.info(data?.mensagem || "Conexão encerrada. O pareamento foi mantido.");
   } catch (error) {
     ui.erro(error?.response?.data?.error || "Não foi possível desconectar");
+    await carregarConexao();
+  } finally {
+    desconectando.value = false;
+    garantirPolling();
   }
 }
 
 async function desvincular() {
+  if (ocupadoConexao.value) return;
+
   const ok = window.confirm(
     "Desvincular remove o aparelho da loja e apaga a sessão. Será preciso ler o QR Code de novo e escolher os grupos outra vez. Continuar?",
   );
   if (!ok) return;
 
+  desvinculando.value = true;
   try {
-    await api.post("/whatsapp/conexao/desvincular", {}, { params: paramsLoja() });
-    pararPolling();
-    await carregarConexao();
-    ui.info("Número desvinculado");
+    const { data } = await api.post(
+      "/whatsapp/conexao/desvincular",
+      {},
+      { params: paramsLoja() },
+    );
+    aplicarEstadoConexao(data);
+    // Sem número pareado não existe grupo de destino: a lista precisa sumir
+    // junto, senão a tela ofereceria destino que não dá para usar.
+    grupos.value = [];
+    form.value.grupos = [];
+    ui.info(data?.mensagem || "Número desvinculado");
   } catch (error) {
     ui.erro(error?.response?.data?.error || "Não foi possível desvincular");
+    await carregarConexao();
+  } finally {
+    desvinculando.value = false;
+    garantirPolling();
   }
 }
 
@@ -360,12 +460,14 @@ async function salvar() {
  * de verdade só para testar.
  */
 async function enviarTeste() {
+  if (enviandoTeste.value || reenviando.value) return;
   if (!form.value.grupos.length) {
     ui.erro("Escolha e salve ao menos um grupo antes de testar");
     return;
   }
 
   enviandoTeste.value = true;
+  resultadoEnvio.value = null;
   detalheTeste.value = "Preparando arquivos";
   try {
     // O teste usa o dia da última auditoria da loja, não "hoje": num dia sem
@@ -385,8 +487,13 @@ async function enviarTeste() {
       auditoria: { dataAuditoria: dia },
       teste: true,
     });
+    resultadoEnvio.value = retorno;
 
     if (retorno?.enviado) {
+      if (retorno.totalFalhas) {
+        ui.info(`Envio parcial: ${retorno.totalEnviados} arquivo(s) enviado(s) e ${retorno.totalFalhas} falha(s). Confira os detalhes.`);
+        return;
+      }
       ui.sucesso(`Teste enviado: ${retorno.totalEnviados} arquivo(s)`);
       return;
     }
@@ -430,11 +537,12 @@ async function atualizarUltimoEnvio() {
  * nenhum no intervalo.
  */
 async function reenviar() {
-  if (!podeReenviar.value || reenviando.value) return;
+  if (!podeReenviar.value || reenviando.value || enviandoTeste.value) return;
 
   const contexto = ultimoEnvio.value?.contexto || {};
 
   reenviando.value = true;
+  resultadoEnvio.value = null;
   detalheReenvio.value = "Gerando os arquivos";
   try {
     const retorno = await compartilhamentoRef.value.dispararParaAuditoria({
@@ -450,12 +558,15 @@ async function reenviar() {
       teste: true,
       periodoForcado: contexto.periodoCaptura || null,
     });
+    resultadoEnvio.value = retorno;
 
     if (retorno?.enviado) {
       const falhas = retorno.totalFalhas
         ? ` (${retorno.totalFalhas} não entregue(s))`
         : "";
-      ui.sucesso(`Reenviado: ${retorno.totalEnviados} arquivo(s)${falhas}`);
+      const mensagem = `Reenviado: ${retorno.totalEnviados} arquivo(s)${falhas}`;
+      if (retorno.totalFalhas) ui.info(mensagem);
+      else ui.sucesso(mensagem);
     } else {
       ui.erro(`Não foi possível reenviar: ${explicarMotivo(retorno)}`);
     }
@@ -493,14 +604,15 @@ function formatarTelefone(numero) {
 
 watch(lojaSelecionadaId, async () => {
   pararPolling();
+  resultadoEnvio.value = null;
   await carregarConexao();
-  if (conexao.value?.status === "connecting") iniciarPolling();
+  if (conexao.value) iniciarPolling();
 });
 
 onMounted(async () => {
   await carregarLojas();
   await carregarConexao();
-  if (conexao.value?.status === "connecting") iniciarPolling();
+  if (conexao.value) iniciarPolling();
 });
 
 onBeforeUnmount(pararPolling);
@@ -547,14 +659,16 @@ onBeforeUnmount(pararPolling);
         <div class="row" style="align-items: center; gap: 12px">
           <span
             class="badge"
-            :class="conectado ? 'good' : aguardandoQr ? 'warn' : 'bad'"
+            :class="conectado ? 'good' : conectandoAgora ? 'warn' : 'bad'"
           >
             {{
               conectado
                 ? "Conectado"
-                : aguardandoQr
+                : qrNaTela
                   ? "Aguardando leitura do QR"
-                  : "Desconectado"
+                  : preparandoConexao
+                    ? "Preparando a conexão"
+                    : "Desconectado"
             }}
           </span>
           <span v-if="conectado && conexao.phoneNumber" class="muted">
@@ -562,38 +676,127 @@ onBeforeUnmount(pararPolling);
           </span>
           <span class="spacer" />
 
-          <button
-            v-if="!conectado"
-            class="btn primary"
-            :disabled="conectando"
-            @click="conectar(false)"
-          >
-            <fa icon="link" />
-            {{ aguardandoQr ? "Gerar novo QR" : "Conectar WhatsApp" }}
-          </button>
+          <template v-if="conectado">
+            <button
+              class="btn ghost"
+              :disabled="ocupadoConexao"
+              @click="desconectar"
+            >
+              <fa icon="plug" />
+              {{ desconectando ? "Desconectando…" : "Desconectar" }}
+            </button>
+            <button
+              class="btn ghost"
+              :disabled="ocupadoConexao"
+              @click="desvincular"
+            >
+              <fa icon="trash" />
+              {{ desvinculando ? "Desvinculando…" : "Desvincular número" }}
+            </button>
+          </template>
 
           <template v-else>
-            <button class="btn ghost" @click="desconectar">
-              <fa icon="plug" /> Desconectar
+            <button
+              class="btn primary"
+              :disabled="ocupadoConexao"
+              @click="conectar(false)"
+            >
+              <fa icon="link" />
+              {{ conectando ? "Iniciando…" : textoBotaoConectar }}
             </button>
-            <button class="btn ghost" @click="desvincular">
-              <fa icon="trash" /> Desvincular número
+
+            <!-- Cancelar é a saída de qualquer tentativa presa: sem ele, uma
+                 conexão que não avança deixava a tela sem nenhuma ação. -->
+            <button
+              v-if="conectandoAgora"
+              class="btn ghost"
+              :disabled="ocupadoConexao"
+              @click="desconectar"
+            >
+              <fa icon="xmark" />
+              {{ desconectando ? "Cancelando…" : "Cancelar" }}
             </button>
+
+            <template v-if="temSessaoSalva && !conectandoAgora">
+              <button
+                class="btn ghost"
+                :disabled="ocupadoConexao"
+                @click="novoPareamento"
+              >
+                <fa icon="rotate" /> Gerar novo pareamento
+              </button>
+              <button
+                class="btn ghost"
+                :disabled="ocupadoConexao"
+                @click="desvincular"
+              >
+                <fa icon="trash" />
+                {{ desvinculando ? "Desvinculando…" : "Desvincular número" }}
+              </button>
+            </template>
           </template>
         </div>
 
-        <p v-if="conexao.ultimoErro && !conectado" class="badge bad" style="margin-top: 10px">
+        <p
+          v-if="conexao.ultimoErro && !conectado"
+          class="badge"
+          :class="conectandoAgora ? 'warn' : 'bad'"
+          style="margin-top: 10px"
+        >
+          <fa :icon="conectandoAgora ? 'circle-info' : 'triangle-exclamation'" />
           {{ conexao.ultimoErro }}
         </p>
 
-        <div v-if="aguardandoQr" class="qr-area">
-          <img v-if="conexao.qrCode" :src="conexao.qrCode" alt="QR Code do WhatsApp" />
-          <Loader v-else />
-          <ol class="muted qr-passos">
-            <li>Abra o WhatsApp no celular da loja.</li>
-            <li>Toque em <strong>Configurações → Aparelhos conectados</strong>.</li>
-            <li>Toque em <strong>Conectar aparelho</strong> e aponte para o código.</li>
-          </ol>
+        <p v-if="conectado" class="muted ajuda-botoes">
+          <fa icon="circle-info" />
+          <strong>Desconectar</strong> fecha a sessão e mantém o pareamento — dá
+          para voltar sem ler QR. <strong>Desvincular número</strong> apaga a
+          sessão e exige um QR Code novo.
+        </p>
+        <p
+          v-else-if="temSessaoSalva && !conectandoAgora"
+          class="muted ajuda-botoes"
+        >
+          <fa icon="circle-info" />
+          Esta loja já tem um número pareado: <strong>Reconectar</strong> volta
+          sem QR Code. Se não voltar, use <strong>Gerar novo pareamento</strong>
+          para ler um código novo.
+        </p>
+
+        <div v-if="conectandoAgora" class="qr-area">
+          <template v-if="qrNaTela">
+            <img :src="conexao.qrCode" alt="QR Code do WhatsApp" />
+            <div class="qr-ajuda">
+              <ol class="muted qr-passos">
+                <li>Abra o WhatsApp no celular da loja.</li>
+                <li>Toque em <strong>Configurações → Aparelhos conectados</strong>.</li>
+                <li>Toque em <strong>Conectar aparelho</strong> e aponte para o código.</li>
+              </ol>
+              <p class="muted qr-dica">
+                <fa icon="circle-info" />
+                O código vale cerca de um minuto. Se expirar, clique em
+                <strong>Gerar novo QR Code</strong> — não precisa recarregar a
+                página.
+              </p>
+            </div>
+          </template>
+
+          <template v-else>
+            <Loader />
+            <div class="qr-ajuda muted">
+              <p style="margin-top: 0">
+                {{
+                  temSessaoSalva
+                    ? "Reconectando com o pareamento salvo desta loja…"
+                    : "Preparando a conexão e gerando o QR Code…"
+                }}
+              </p>
+              <p class="qr-dica" style="margin-bottom: 0">
+                Se passar de um minuto sem sair do lugar, clique em
+                <strong>Cancelar</strong> e tente outra vez.
+              </p>
+            </div>
+          </template>
         </div>
       </div>
 
@@ -655,7 +858,7 @@ onBeforeUnmount(pararPolling);
           <span class="spacer" />
           <button
             class="btn primary"
-            :disabled="!podeReenviar || reenviando"
+            :disabled="!podeReenviar || reenviando || enviandoTeste"
             @click="reenviar"
           >
             <fa icon="paper-plane" />
@@ -672,6 +875,15 @@ onBeforeUnmount(pararPolling);
         <ul class="envio-paineis">
           <li v-for="painel in ultimoEnvio.paineis" :key="painel.chave">
             {{ painel.titulo || painel.chave }}
+          </li>
+        </ul>
+
+        <p v-if="ultimoEnvio.totalFalhas" class="muted">
+          {{ ultimoEnvio.totalFalhas }} envio(s) falharam nesta tentativa.
+        </p>
+        <ul v-if="ultimoEnvio.resultados?.some((item) => !item.ok)" class="envio-paineis">
+          <li v-for="(item, index) in ultimoEnvio.resultados.filter((r) => !r.ok)" :key="index">
+            {{ tituloPainel(item.painel) }} - {{ item.grupo }}: {{ item.erro || 'Falha no envio' }}
           </li>
         </ul>
 
@@ -735,18 +947,28 @@ onBeforeUnmount(pararPolling);
         </div>
 
         <div class="row" style="margin-top: 16px; align-items: center">
-          <button class="btn primary" :disabled="salvando" @click="salvar">
+          <button class="btn primary" :disabled="salvando || enviandoTeste || reenviando" @click="salvar">
             <fa icon="floppy-disk" /> {{ salvando ? "Salvando…" : "Salvar" }}
           </button>
           <button
             class="btn ghost"
-            :disabled="enviandoTeste || !conexao.compartilhamentoAuto?.grupos?.length"
+            :disabled="enviandoTeste || reenviando || !conexao.compartilhamentoAuto?.grupos?.length"
             @click="enviarTeste"
           >
             <fa icon="paper-plane" />
             {{ enviandoTeste ? "Enviando…" : "Enviar teste agora" }}
           </button>
           <span v-if="enviandoTeste" class="muted">{{ detalheTeste }}</span>
+        </div>
+        <div v-if="resultadoEnvio" style="margin-top: 16px" aria-live="polite">
+          <strong>{{ resultadoEnvio.totalFalhas || !resultadoEnvio.enviado ? 'Compartilhamento com pendências' : 'Compartilhamento concluído' }}</strong>
+          <p v-if="!resultadoEnvio.enviado">{{ explicarMotivo(resultadoEnvio) }}</p>
+          <ul v-if="resultadoEnvio.resultados?.length" class="envio-paineis">
+            <li v-for="(item, index) in resultadoEnvio.resultados" :key="index">
+              {{ tituloPainel(item.painel) }} - {{ item.grupo }}:
+              {{ item.ok ? 'Enviado' : item.erro || 'Falha no envio' }}
+            </li>
+          </ul>
         </div>
       </div>
     </template>
@@ -776,6 +998,23 @@ onBeforeUnmount(pararPolling);
   margin: 0;
   padding-left: 20px;
   line-height: 1.9;
+}
+
+.qr-ajuda {
+  flex: 1 1 260px;
+  min-width: 240px;
+}
+
+.qr-dica {
+  font-size: 13px;
+  line-height: 1.6;
+  margin: 10px 0 0;
+}
+
+.ajuda-botoes {
+  font-size: 13px;
+  line-height: 1.6;
+  margin: 10px 0 0;
 }
 
 .grupo-lista {
