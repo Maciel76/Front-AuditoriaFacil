@@ -159,23 +159,6 @@ onBeforeUnmount(() => {
 
 <template>
   <section class="residuais-page" :aria-busy="carregando">
-    <div class="residuais-heading">
-      <div>
-        <h2>Residuais para conferência</h2>
-        <p class="muted">Localize os produtos e bipe o QR code com o coletor.</p>
-      </div>
-      <button class="btn primary" :disabled="!podeImprimir || !filtrados.length" @click="imprimir(filtrados)">
-        <fa :icon="preparandoImpressao ? 'spinner' : 'print'" :spin="preparandoImpressao" />
-        {{ preparandoImpressao ? 'Preparando etiquetas…' : `Imprimir filtrados (${numero(filtrados.length)})` }}
-      </button>
-    </div>
-
-    <div class="residuais-regras" aria-label="Critérios dos residuais">
-      <span><fa icon="calendar" /> Mais de 10 dias sem venda</span>
-      <span><fa icon="boxes-stacked" /> Estoque maior que 0 e menor que 10</span>
-      <span><fa icon="filter" /> Exclui bazar, cigarro, whisky e vinho</span>
-    </div>
-
     <div class="card residuais-filtros">
       <label v-if="auth.isSuperAdmin" class="residuais-campo">
         <span>Loja</span>
@@ -187,10 +170,21 @@ onBeforeUnmount(() => {
       <label class="residuais-campo residuais-campo-auditoria">
         <span>Auditoria de referência</span>
         <select v-model="auditoriaSelecionada" aria-label="Auditoria de referência" :disabled="!lojaId || carregando || preparandoImpressao" @change="carregar">
-          <option value="">Mais recente com estoque e dias sem venda</option>
+          <option value="">Mais recente com dados de estoque e venda</option>
           <option v-for="item in auditorias" :key="item._id" :value="item._id">
             {{ dataCurta(item.data) }} · {{ tipoNome(item.tipo) }} · {{ item.arquivoOriginal || 'Planilha' }}{{ item.temDadosResiduais === false ? ' (sem dados para residuais)' : '' }}
           </option>
+        </select>
+      </label>
+      <label class="residuais-campo residuais-campo-busca">
+        <span>Buscar produto</span>
+        <input v-model="busca" type="search" placeholder="Código, descrição ou classe" :disabled="!auditoria" />
+      </label>
+      <label class="residuais-campo">
+        <span>Corredor</span>
+        <select v-model="corredor" aria-label="Corredor" :disabled="!auditoria">
+          <option value="">Todos os corredores</option>
+          <option v-for="local in locais" :key="local" :value="local || '__sem_local__'">{{ local || 'Sem corredor' }}</option>
         </select>
       </label>
       <button class="btn ghost residuais-atualizar" :disabled="!lojaId || carregando || preparandoImpressao" @click="carregar">
@@ -222,35 +216,16 @@ onBeforeUnmount(() => {
       <RouterLink v-if="auth.podeGerenciar" :to="{ path: '/auditorias', query: { lojaId } }" class="btn primary">Ir para auditorias</RouterLink>
     </div>
     <template v-else>
-      <div class="residuais-origem">
-        <div>
-          <strong>{{ nomeLoja }}</strong>
-          <span>{{ dataCurta(auditoria.data) }} · {{ tipoNome(auditoria.tipo) }}</span>
-          <small class="muted">{{ auditoria.arquivoOriginal }}</small>
-        </div>
-        <p class="muted">Estoque e dias sem venda conforme a planilha desta auditoria.</p>
-      </div>
-      <p v-if="resumo?.semDados" class="residuais-sem-dados muted">
-        {{ numero(resumo.semDados) }} produto(s) sem estoque ou dias sem venda informados ficaram fora da lista.
-      </p>
-
-      <div class="residuais-busca">
-        <label class="residuais-campo residuais-campo-busca">
-          <span>Buscar produto</span>
-          <input v-model="busca" type="search" placeholder="Código, descrição ou classe" />
-        </label>
-        <label class="residuais-campo">
-          <span>Corredor</span>
-          <select v-model="corredor" aria-label="Corredor">
-            <option value="">Todos os corredores</option>
-            <option v-for="local in locais" :key="local" :value="local || '__sem_local__'">{{ local || 'Sem corredor' }}</option>
-          </select>
-        </label>
-      </div>
+      <details class="residuais-detalhes muted">
+        <summary>{{ dataCurta(auditoria.data) }} · {{ tipoNome(auditoria.tipo) }} · Detalhes da auditoria</summary>
+        <p>{{ nomeLoja }}<span v-if="auditoria.arquivoOriginal"> · {{ auditoria.arquivoOriginal }}</span></p>
+        <p>Mais de 10 dias sem venda, com estoque maior que 0 e menor que 10. Exclui bazar, cigarro, whisky e vinho.</p>
+        <p v-if="resumo?.semDados">{{ numero(resumo.semDados) }} produto(s) sem estoque ou dias sem venda informados ficaram fora da lista.</p>
+      </details>
 
       <div class="residuais-lista-cabecalho" aria-live="polite">
         <div class="residuais-totais">
-          <strong>{{ numero(filtrados.length) }} produto(s)</strong>
+          <strong>{{ numero(filtrados.length) }} {{ filtrados.length === 1 ? 'produto' : 'produtos' }}</strong>
           <span class="muted">{{ numero(quantidadeFiltrada) }} em estoque</span>
         </div>
         <div v-if="filtrados.length" class="residuais-selecao">
@@ -260,6 +235,10 @@ onBeforeUnmount(() => {
           </label>
           <button class="btn ghost" :disabled="!podeImprimir || !selecionadosFiltrados.length" @click="imprimir(selecionadosFiltrados)">
             <fa icon="print" /> Selecionados ({{ numero(selecionadosFiltrados.length) }})
+          </button>
+          <button class="btn primary" :disabled="!podeImprimir" @click="imprimir(filtrados)">
+            <fa :icon="preparandoImpressao ? 'spinner' : 'print'" :spin="preparandoImpressao" />
+            {{ preparandoImpressao ? 'Preparando…' : 'Imprimir filtrados' }}
           </button>
         </div>
       </div>
@@ -272,14 +251,14 @@ onBeforeUnmount(() => {
       </div>
       <div v-else class="residuais-grid">
         <div v-for="item in visiveis" :key="item.codigo" class="residuais-produto" :class="{ selecionado: selecionados.has(item.codigo) }">
-          <div class="residuais-produto-topo">
+          <ResidualEtiqueta :produto="item" />
+          <div class="residuais-produto-rodape">
+            <p class="residuais-produto-classe muted">{{ [item.classeRaiz, item.classe].filter(Boolean).join(' / ') || 'Sem classe informada' }}</p>
             <label class="residuais-check">
               <input type="checkbox" :checked="selecionados.has(item.codigo)" :aria-label="`Selecionar produto ${item.codigo}`" @change="alternarProduto(item.codigo)" />
               {{ numero(item.diasSemVenda) }} dias sem venda
             </label>
           </div>
-          <ResidualEtiqueta :produto="item" />
-          <p class="residuais-produto-classe muted">{{ [item.classeRaiz, item.classe].filter(Boolean).join(' / ') || 'Sem classe informada' }}</p>
         </div>
       </div>
 
@@ -288,7 +267,7 @@ onBeforeUnmount(() => {
         <span class="muted">Página {{ pagina }} de {{ totalPaginas }}</span>
         <button class="btn ghost" :disabled="pagina === totalPaginas" @click="pagina++">Próxima</button>
       </nav>
-      <p v-if="filtrados.length" class="residuais-rodape muted">O QR code contém somente o código do produto. A impressão inclui todos os filtrados ou selecionados, mesmo em outras páginas. Use papel A4, escala 100%, ou salve como PDF.</p>
+      <p v-if="filtrados.length" class="residuais-rodape muted">O QR code maior contém o código do produto; o menor contém somente a quantidade, com vírgula nos decimais. Ambos aparecem na impressão de todos os filtrados ou selecionados, mesmo em outras páginas. Use papel A4, escala 100%, ou salve como PDF.</p>
     </template>
   </section>
 

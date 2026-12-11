@@ -31,7 +31,7 @@ const erroAviso = ref("");
 const conflitoAviso = ref(false);
 const salvandoBases = ref(new Set());
 const salvando = computed(() => salvandoBases.value.size > 0);
-const labels = { TODOS: "Todos os coletores", LIVRE: "Disponíveis", EM_USO: "Em uso", AVISO: "Aviso", SEM_BASE: "Fora base" };
+const labels = { TODOS: "Todos", LIVRE: "Disponíveis", EM_USO: "Em uso", AVISO: "Com aviso", SEM_BASE: "Fora da base" };
 const ciclo = ["LIVRE", "EM_USO", "AVISO", "SEM_BASE"];
 const filas = new Map();
 let requestId = 0, timer, entrada;
@@ -266,20 +266,20 @@ onBeforeUnmount(() => { disposed = true; ++requestId; clearInterval(timer); entr
 <template>
   <section class="devices-page">
     <div class="devices-heading">
-      <div><h2>Um lugar para cada dispositivo.</h2><p>{{ auth.podeGerenciar ? 'Clique no coletor para alternar entre disponível e em uso. Use o + para avisos ou para alterar a base.' : 'Acompanhe o status dos 35 coletores da loja.' }}</p></div>
+      <div class="devices-heading-copy"><h2>Coletores</h2><p>{{ auth.podeGerenciar ? 'Clique para mudar o status. Use + para avisos e base.' : 'Acompanhe a disponibilidade dos coletores da loja.' }}</p></div>
       <div class="devices-heading-actions">
         <label v-if="auth.isSuperAdmin" class="devices-store"><span>Loja</span><select v-model="lojaSelecionada" aria-label="Loja" :disabled="salvando"><option value="">Selecione uma loja</option><option v-for="loja in lojas" :key="loja._id" :value="loja._id">{{ loja.nome }}</option></select></label>
         <span v-else class="devices-store-name"><fa icon="store" /> {{ nomeLoja || 'Minha loja' }}</span>
         <button class="devices-refresh" type="button" :disabled="!lojaId || carregando || salvando" @click="carregar()"><fa icon="rotate" :spin="carregando" /><span>Atualizar</span></button>
+        <button v-if="lojaId && auth.podeGerenciar" type="button" class="devices-refresh" :disabled="preparandoLink" aria-label="Copiar link dos coletores" @click="disponibilizarLink">
+          <fa icon="link" /> {{ preparandoLink ? 'Preparando…' : 'Copiar link' }}
+        </button>
       </div>
     </div>
 
-    <div v-if="lojaId && auth.podeGerenciar" class="devices-sharing">
-      <button type="button" class="devices-refresh" :disabled="preparandoLink" @click="disponibilizarLink">
-        <fa icon="link" /> {{ preparandoLink ? 'Preparando link…' : 'Copiar link dos coletores' }}
-      </button>
-      <a v-if="linkColetores" :href="linkColetores" target="_blank" rel="noreferrer">Abrir página dos coletores</a>
-      <input v-if="linkColetores" :value="linkColetores" readonly aria-label="Link dos coletores" @focus="$event.target.select()" />
+    <div v-if="lojaId && auth.podeGerenciar && linkColetores" class="devices-sharing">
+      <a :href="linkColetores" target="_blank" rel="noreferrer">Abrir página dos coletores</a>
+      <input :value="linkColetores" readonly aria-label="Link dos coletores" @focus="$event.target.select()" />
     </div>
 
     <div v-if="erroLojas" class="devices-alert" role="alert">{{ erroLojas }} <button type="button" @click="carregarLojas">Tentar novamente</button></div>
@@ -291,11 +291,17 @@ onBeforeUnmount(() => { disposed = true; ++requestId; clearInterval(timer); entr
     </div>
 
     <div v-else class="devices-board" :aria-busy="carregando">
-      <div class="devices-board-heading"><div><span class="devices-board-icon"><fa icon="mobile-screen-button" /></span><div><h3>Painel de dispositivos</h3><span>{{ nomeLoja || 'Minha loja' }} <span aria-hidden="true">/</span> 35 coletores</span></div></div><span class="devices-sync" role="status">{{ salvando ? 'Salvando…' : carregando ? 'Atualizando…' : horaAtualizacao ? `Salvo às ${horaAtualizacao}` : 'Aguardando atualização' }}</span></div>
+      <div class="devices-board-heading">
+        <h3><fa icon="mobile-screen-button" /> Disponibilidade</h3>
+        <span class="devices-sync" role="status">{{ salvando ? 'Salvando…' : carregando ? 'Atualizando…' : horaAtualizacao ? `Atualizado às ${horaAtualizacao}` : 'Aguardando atualização' }}</span>
+      </div>
 
       <div class="devices-toolbar">
         <div class="devices-filters" role="group" aria-label="Filtrar por situação">
-          <button v-for="(label, key) in labels" :key="key" type="button" :class="[{ active: filtro === key }, `filter-${key.toLowerCase()}`]" :aria-pressed="filtro === key" @click="filtro = key"><i v-if="key !== 'TODOS'"></i>{{ label }}<span>{{ contagem[key] }}</span></button>
+          <button v-for="(label, key) in labels" :key="key" type="button" :class="[{ active: filtro === key }, `filter-${key.toLowerCase()}`]" :aria-pressed="filtro === key" @click="filtro = key">
+            <span class="devices-filter-label"><i v-if="key !== 'TODOS'" aria-hidden="true"></i>{{ label }}</span>
+            <strong class="devices-filter-count">{{ contagem[key] }}</strong>
+          </button>
         </div>
         <label class="devices-search"><fa icon="magnifying-glass" /><input v-model="busca" type="search" aria-label="Buscar coletor" placeholder="Buscar coletor" /></label>
       </div>

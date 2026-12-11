@@ -52,6 +52,13 @@ const situacoes = ref([]);
 const classes = ref([]);
 const corredores = ref([]);
 const detalheOverlay = ref(null);
+const indicadorDetalhe = computed(() => {
+  const detalhe = detalheOverlay.value;
+  const tipoCorredor = tipo.value || (detalhe?.tipos?.length === 1 ? detalhe.tipos[0] : "");
+  return detalhe?.dimensao === "corredor" && tipoCorredor === "ETIQUETA"
+    ? "de cobertura"
+    : "de conformidade";
+});
 const carregandoDetalheCorredor = ref(false);
 const erroDetalheCorredor = ref("");
 const filtroProdutosCorredor = ref("lidos");
@@ -343,6 +350,10 @@ function formatarInteiro(valor = 0) {
   return Number(valor || 0).toLocaleString("pt-BR");
 }
 
+const formatoQuantidadeEstoque = new Intl.NumberFormat("pt-BR", {
+  maximumFractionDigits: 3,
+});
+
 function formatarMoeda(valor = 0) {
   return `R$ ${Number(valor || 0).toLocaleString("pt-BR", { maximumFractionDigits: 0 })}`;
 }
@@ -442,31 +453,9 @@ function textoDiasSemVendaProduto(item) {
   return `${formatarInteiro(diasSemVenda)} dia(s) sem venda`;
 }
 
-const produtosCorredorOrdenadosPorDiasSemVenda = computed(() =>
-  [
-    ...(detalheOverlay.value?.itensLidos || []),
-    ...(detalheOverlay.value?.itensNaoLidos || []),
-  ].sort((a, b) => {
-    const diasA = valorDiasSemVendaProduto(a);
-    const diasB = valorDiasSemVendaProduto(b);
-    if (diasA !== diasB) return (diasB ?? -1) - (diasA ?? -1);
-
-    const ultimaVendaA = a?.ultimaVendaEm
-      ? new Date(a.ultimaVendaEm).getTime()
-      : Number.POSITIVE_INFINITY;
-    const ultimaVendaB = b?.ultimaVendaEm
-      ? new Date(b.ultimaVendaEm).getTime()
-      : Number.POSITIVE_INFINITY;
-    if (ultimaVendaA !== ultimaVendaB) return ultimaVendaA - ultimaVendaB;
-
-    return `${a.produto}`.localeCompare(`${b.produto}`, "pt-BR");
-  }),
-);
-
 const contagemProdutosCorredor = computed(() => ({
   lidos: Number(detalheOverlay.value?.itensLidos?.length || 0),
   naoLidos: Number(detalheOverlay.value?.itensNaoLidos?.length || 0),
-  diasSemVenda: Number(produtosCorredorOrdenadosPorDiasSemVenda.value.length),
 }));
 
 const tipoOverlayProdutosCorredor = computed(() => {
@@ -479,10 +468,6 @@ const tipoOverlayProdutosCorredor = computed(() => {
 });
 
 const produtosCorredorFiltrados = computed(() => {
-  if (filtroProdutosCorredor.value === "dias-sem-venda") {
-    return produtosCorredorOrdenadosPorDiasSemVenda.value;
-  }
-
   if (filtroProdutosCorredor.value === "nao-lidos") {
     return detalheOverlay.value?.itensNaoLidos || [];
   }
@@ -491,8 +476,6 @@ const produtosCorredorFiltrados = computed(() => {
 });
 
 function rotuloFiltroProdutosCorredor(filtroAtual) {
-  if (filtroAtual === "dias-sem-venda") return "Dias sem venda";
-
   if (tipoOverlayProdutosCorredor.value === "PRESENCA") {
     return filtroAtual === "nao-lidos" ? "Sem presença" : "Com presença";
   }
@@ -501,10 +484,6 @@ function rotuloFiltroProdutosCorredor(filtroAtual) {
 }
 
 function tituloProdutosCorredorAtivos() {
-  if (filtroProdutosCorredor.value === "dias-sem-venda") {
-    return "Produtos por dias sem venda";
-  }
-
   if (tipoOverlayProdutosCorredor.value === "PRESENCA") {
     return filtroProdutosCorredor.value === "nao-lidos"
       ? "Produtos sem presença"
@@ -517,10 +496,6 @@ function tituloProdutosCorredorAtivos() {
 }
 
 function mensagemVaziaProdutosCorredor() {
-  if (filtroProdutosCorredor.value === "dias-sem-venda") {
-    return "Nenhum produto disponível para classificar por dias sem venda.";
-  }
-
   if (tipoOverlayProdutosCorredor.value === "PRESENCA") {
     return filtroProdutosCorredor.value === "nao-lidos"
       ? "Nenhum produto sem presença neste corredor."
@@ -621,6 +596,14 @@ function avatarDoProduto(produto) {
 }
 
 function taxaColaborador(col) {
+  const corredor = detalheOverlay.value;
+  if (corredor?.dimensao === "corredor") {
+    return progressoLeitura({
+      totalLidos: col?.totalLidos,
+      totalItens: corredor.totalItens,
+    });
+  }
+
   const lidos = Number(col?.totalLidos || 0);
   if (!lidos) return 0;
   return (Number(col?.conformes || 0) / lidos) * 100;
@@ -1157,46 +1140,6 @@ defineExpose({
           </article>
         </section>
 
-        <section class="report-panorama-grid">
-          <div class="card report-panel">
-            <div class="report-panel-head">
-              <div>
-                <h3 class="mt-0 mb-0">Distribuição por situação</h3>
-                <p class="muted report-panel-copy">
-                  Resumo do volume de ocorrências por tipo dentro do período
-                  filtrado.
-                </p>
-              </div>
-              <span class="badge dim">{{ tipoAtivoLabel }}</span>
-            </div>
-            <AppChart
-              type="bar"
-              :data="chartSituacoes"
-              :options="chartSituacoesOptions"
-              :height="320"
-            />
-          </div>
-
-          <div class="card report-panel">
-            <div class="report-panel-head">
-              <div>
-                <h3 class="mt-0 mb-0">Classes com maior leitura</h3>
-                <p class="muted report-panel-copy">
-                  Panorama das classes mais movimentadas, comparando itens lidos
-                  com desvios encontrados.
-                </p>
-              </div>
-              <span class="badge dim">{{ periodoAtivoLabel }}</span>
-            </div>
-            <AppChart
-              type="bar"
-              :data="chartClasses"
-              :options="chartClassesOptions"
-              :height="320"
-            />
-          </div>
-        </section>
-
         <section class="card report-panel">
           <div class="report-panel-head">
             <div>
@@ -1296,6 +1239,46 @@ defineExpose({
                 Ver detalhes
               </div>
             </article>
+          </div>
+        </section>
+
+        <section class="report-panorama-grid">
+          <div class="card report-panel">
+            <div class="report-panel-head">
+              <div>
+                <h3 class="mt-0 mb-0">Distribuição por situação</h3>
+                <p class="muted report-panel-copy">
+                  Resumo do volume de ocorrências por tipo dentro do período
+                  filtrado.
+                </p>
+              </div>
+              <span class="badge dim">{{ tipoAtivoLabel }}</span>
+            </div>
+            <AppChart
+              type="bar"
+              :data="chartSituacoes"
+              :options="chartSituacoesOptions"
+              :height="320"
+            />
+          </div>
+
+          <div class="card report-panel">
+            <div class="report-panel-head">
+              <div>
+                <h3 class="mt-0 mb-0">Classes com maior leitura</h3>
+                <p class="muted report-panel-copy">
+                  Panorama das classes mais movimentadas, comparando itens lidos
+                  com desvios encontrados.
+                </p>
+              </div>
+              <span class="badge dim">{{ periodoAtivoLabel }}</span>
+            </div>
+            <AppChart
+              type="bar"
+              :data="chartClasses"
+              :options="chartClassesOptions"
+              :height="320"
+            />
           </div>
         </section>
 
@@ -1445,7 +1428,7 @@ defineExpose({
                 <strong class="overlay-hero-rate">{{
                   formatarPercentual(detalheOverlay.taxaConformidade, 2)
                 }}</strong>
-                <span class="overlay-hero-rate-label">de conformidade</span>
+                <span class="overlay-hero-rate-label">{{ indicadorDetalhe }}</span>
               </div>
 
               <div class="overlay-hero-progress">
@@ -1461,9 +1444,9 @@ defineExpose({
                     <strong>{{
                       formatarInteiro(detalheOverlay.totalLidos)
                     }}</strong>
-                    de
-                    {{ formatarInteiro(detalheOverlay.totalItens) }} itens
-                    auditados
+                    {{ detalheOverlay.dimensao === "corredor" ? "lidos de" : "de" }}
+                    {{ formatarInteiro(detalheOverlay.totalItens) }}
+                    {{ detalheOverlay.dimensao === "corredor" ? "itens válidos" : "itens auditados" }}
                   </span>
                   <span>
                     {{ formatarPercentual(progressoLeitura(detalheOverlay), 1) }}
@@ -1473,13 +1456,16 @@ defineExpose({
               </div>
             </div>
 
-            <div class="overlay-metrics-grid">
+            <div
+              class="overlay-metrics-grid"
+              :class="{ 'overlay-metrics-grid--corredor': detalheOverlay.dimensao === 'corredor' }"
+            >
               <div class="overlay-metric-card tone-neutral">
                 <span class="overlay-metric-label">
                   <fa icon="boxes-stacked" />
                   {{
                     detalheOverlay.dimensao === "corredor"
-                      ? "Itens válidos"
+                      ? "Itens nesse corredor"
                       : "Total de itens"
                   }}
                 </span>
@@ -1502,7 +1488,7 @@ defineExpose({
                 }}</strong>
               </div>
 
-              <div class="overlay-metric-card tone-ok">
+              <div v-if="detalheOverlay.dimensao !== 'corredor'" class="overlay-metric-card tone-ok">
                 <span class="overlay-metric-label">
                   <fa icon="check" />
                   Itens corretos
@@ -1515,7 +1501,7 @@ defineExpose({
               <div class="overlay-metric-card tone-warn">
                 <span class="overlay-metric-label">
                   <fa icon="eye-slash" />
-                  Pendentes de leitura
+                  {{ detalheOverlay.dimensao === "corredor" ? "Itens não lidos" : "Pendentes de leitura" }}
                 </span>
                 <strong class="overlay-metric-value">{{
                   formatarInteiro(detalheOverlay.semLeitura)
@@ -1617,6 +1603,7 @@ defineExpose({
 
                     <span class="overlay-collab-rate">
                       {{ formatarPercentual(taxaColaborador(col), 1) }}
+                      <small v-if="detalheOverlay.dimensao === 'corredor'">de cobertura</small>
                     </span>
                   </div>
 
@@ -1630,8 +1617,11 @@ defineExpose({
                     <span class="overlay-stat-pill tone-accent">
                       <strong>{{ formatarInteiro(col.totalLidos) }}</strong>
                       lidos
+                      <template v-if="detalheOverlay.dimensao === 'corredor'">
+                        de {{ formatarInteiro(detalheOverlay.totalItens) }} válidos
+                      </template>
                     </span>
-                    <span class="overlay-stat-pill tone-ok">
+                    <span v-if="detalheOverlay.dimensao !== 'corredor'" class="overlay-stat-pill tone-ok">
                       <strong>{{ formatarInteiro(col.conformes) }}</strong>
                       corretos
                     </span>
@@ -1707,19 +1697,6 @@ defineExpose({
                       formatarInteiro(contagemProdutosCorredor.naoLidos)
                     }}</span>
                   </button>
-                  <button
-                    class="overlay-products-filter"
-                    :class="{
-                      ativo: filtroProdutosCorredor === 'dias-sem-venda',
-                    }"
-                    type="button"
-                    @click="filtroProdutosCorredor = 'dias-sem-venda'"
-                  >
-                    {{ rotuloFiltroProdutosCorredor("dias-sem-venda") }}
-                    <span>{{
-                      formatarInteiro(contagemProdutosCorredor.diasSemVenda)
-                    }}</span>
-                  </button>
                 </div>
 
                 <div class="overlay-products-head">
@@ -1728,13 +1705,7 @@ defineExpose({
                   </h4>
                   <span
                     class="report-status-pill"
-                    :class="
-                      filtroProdutosCorredor === 'dias-sem-venda'
-                        ? 'status-warn'
-                        : filtroProdutosCorredor === 'nao-lidos'
-                          ? 'status-warn'
-                          : 'status-good'
-                    "
+                    :class="filtroProdutosCorredor === 'nao-lidos' ? 'status-warn' : 'status-good'"
                   >
                     {{ formatarInteiro(produtosCorredorFiltrados.length) }}
                   </span>
@@ -1763,6 +1734,12 @@ defineExpose({
                       </div>
 
                       <div class="overlay-product-meta">
+                        <span class="overlay-product-stock">
+                          <template v-if="Number.isFinite(produto.estoqueAtual)">
+                            Estoque: <strong>{{ formatoQuantidadeEstoque.format(produto.estoqueAtual) }}</strong>
+                          </template>
+                          <template v-else>Estoque não informado</template>
+                        </span>
                         <span class="overlay-product-person">
                           <ColaboradorAvatar
                             class="overlay-product-avatar"
@@ -2331,8 +2308,12 @@ defineExpose({
 
 .overlay-metrics-grid {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(var(--metric-columns, 5), minmax(0, 1fr));
   gap: 10px;
+}
+
+.overlay-metrics-grid--corredor {
+  --metric-columns: 4;
 }
 
 .overlay-metric-card,
@@ -2583,6 +2564,11 @@ defineExpose({
   color: var(--text-dim);
 }
 
+.overlay-product-stock strong {
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
 .overlay-product-person {
   display: inline-flex;
   align-items: center;
@@ -2723,6 +2709,14 @@ defineExpose({
   font-weight: 800;
   color: var(--collab-tone);
   white-space: nowrap;
+}
+
+.overlay-collab-rate small {
+  display: block;
+  color: var(--text-dim);
+  font-size: 10px;
+  font-weight: 600;
+  text-align: right;
 }
 
 .overlay-collab-bar {
@@ -2939,7 +2933,11 @@ defineExpose({
   }
 
   .overlay-metrics-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(var(--metric-columns-medium, 3), minmax(0, 1fr));
+  }
+
+  .overlay-metrics-grid--corredor {
+    --metric-columns-medium: 2;
   }
 }
 

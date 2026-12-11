@@ -1,14 +1,15 @@
 <script setup>
 import { computed, onMounted, ref, watch } from "vue";
+import { useRoute } from "vue-router";
 import api from "@/services/api";
 import Loader from "@/components/Loader.vue";
 import LoadingOverlay from "@/components/LoadingOverlay.vue";
 import PeriodoSelector from "@/components/PeriodoSelector.vue";
 import StoreAvatar from "@/components/StoreAvatar.vue";
 import RankingModeSelector from "@/components/RankingModeSelector.vue";
-import RankingMediaCard from "@/components/RankingMediaCard.vue";
 import MetaBadge from "@/components/MetaBadge.vue";
 import { exportarAreaComoImagem } from "@/utils/captureExport";
+import { simularRankingLojas } from "@/utils/rankingLojasDemo";
 import {
   LABELS_PERIODO,
   LABELS_TIPO,
@@ -20,15 +21,18 @@ import {
 
 const RANKING_LOJAS_MODO_STORAGE_KEY = "na_ranking_lojas_modo";
 
-const periodo = ref("1d");
+const demonstracao = import.meta.env.DEV && useRoute().query.demo === "1";
+const periodo = ref(demonstracao ? "tudo" : "1d");
+const exibirDetalhesLoja = computed(() => periodo.value !== "1d");
 const dataInicio = ref("");
 const dataFim = ref("");
-const tipo = ref("");
+const tipo = ref(demonstracao ? "ETIQUETA" : "");
 const modoId = ref(
   localStorage.getItem(RANKING_LOJAS_MODO_STORAGE_KEY) || "pontuacao",
 );
-const carregando = ref(true);
+const carregando = ref(!demonstracao);
 const items = ref([]);
+const lojasDemo = ref([]);
 const captureArea = ref(null);
 const exportando = ref(false);
 const metaPercentualRestante = ref(2);
@@ -84,6 +88,15 @@ async function carregar() {
 }
 
 onMounted(async () => {
+  if (demonstracao) {
+    try {
+      const { data } = await api.get("/lojas/catalogo");
+      lojasDemo.value = data.items || [];
+    } catch (erro) {
+      console.warn("Não foi possível carregar as fotos das lojas na prévia.", erro.message);
+    }
+    return;
+  }
   tipo.value = tipoSugeridoHoje();
   carregarConfig();
   await carregar();
@@ -101,18 +114,31 @@ async function carregarConfig() {
 }
 
 watch(modoId, (v) => {
-  localStorage.setItem(RANKING_LOJAS_MODO_STORAGE_KEY, v);
+  if (!demonstracao) localStorage.setItem(RANKING_LOJAS_MODO_STORAGE_KEY, v);
 });
 
 watch([periodo, tipo, dataInicio, dataFim], () => {
+  if (demonstracao) return;
   if (periodo.value !== "custom" || (dataInicio.value && dataFim.value)) {
     carregar();
   }
 });
 
 // Itens ordenados conforme o modo selecionado. Resultado é compartilhado
-// pelo podium, lista, card de média e exportação de imagem.
-const itemsOrdenados = computed(() => ordenarItens(items.value, modoAtivo.value));
+// pelo podium, lista e exportação de imagem.
+const itemsOrdenados = computed(() => {
+  const dados = demonstracao
+    ? simularRankingLojas({
+        periodo: periodo.value,
+        tipo: tipo.value,
+        dataInicio: dataInicio.value,
+        dataFim: dataFim.value,
+        meta: metaPercentualRestante.value,
+        lojasCadastradas: lojasDemo.value,
+      })
+    : items.value;
+  return ordenarItens(dados, modoAtivo.value);
+});
 
 const topItems = computed(() => itemsOrdenados.value.slice(0, 3));
 const itensRestantes = computed(() => itemsOrdenados.value.slice(3));
@@ -155,17 +181,6 @@ function valorPrincipal(item) {
 // Marca se o item bateu a meta de auditoria (% restante <= limiar).
 function bateuMeta(item) {
   return metaBatida(item, metaPercentualRestante.value);
-}
-
-function temCancelamento(item) {
-  return Number(item?.auditoriasCanceladas || 0) > 0;
-}
-
-function cancelamentoLabel(item) {
-  const total = Number(item?.auditoriasCanceladas || 0);
-  if (!total) return "";
-  if (periodo.value === "1d") return "Auditoria cancelada no dia";
-  return `${total.toLocaleString("pt-BR")} auditoria(s) cancelada(s)`;
 }
 
 function periodoArquivoAtual() {
@@ -220,6 +235,10 @@ const visualizacaoKey = computed(() => {
 <template>
   <LoadingOverlay :show="carregando" />
   <div ref="captureArea" class="grid gap-3">
+    <div v-if="demonstracao" class="row demo-header">
+      <strong class="badge info">Prévia com dados simulados</strong>
+      <RouterLink :to="{ name: 'ranking-lojas' }">Ver ranking real</RouterLink>
+    </div>
     <div class="row toolbar-wrap">
       <PeriodoSelector
         v-model="periodo"
@@ -257,13 +276,6 @@ const visualizacaoKey = computed(() => {
         </div>
 
         <template v-else>
-          <RankingMediaCard
-            :items="itemsOrdenados"
-            :modo="modoAtivo"
-            :meta-percentual-restante="metaPercentualRestante"
-            :contexto-label="`${itemsOrdenados.length} loja(s) no ranking`"
-          />
-
           <section v-if="podiumCards.length" class="podium-section">
             <div class="podium-header">
               <div class="podium-headline">
@@ -277,10 +289,7 @@ const visualizacaoKey = computed(() => {
                 v-for="card in podiumCards"
                 :key="card.item._id"
                 class="podium-card ranking-reveal"
-                :class="[
-                  `rank-${card.rank}`,
-                  temCancelamento(card.item) ? 'has-cancelamento' : '',
-                ]"
+                :class="`rank-${card.rank}`"
                 :style="{ animationDelay: `${card.rank * 70}ms` }"
               >
                 <div class="podium-rank">{{ podioMeta(card.rank).titulo }}</div>
@@ -298,8 +307,8 @@ const visualizacaoKey = computed(() => {
                   class="podium-avatar podium-avatar-store"
                 />
                 <div class="podium-name">{{ card.item.nome }}</div>
-                <div class="podium-detail">{{ detalhePodio(card.item) }}</div>
-                <div v-if="card.item.metas" class="muted ranking-metas">
+                <div v-if="exibirDetalhesLoja" class="podium-detail">{{ detalhePodio(card.item) }}</div>
+                <div v-if="exibirDetalhesLoja && card.item.metas" class="muted ranking-metas">
                   <strong>{{ card.item.metas.batidas.toLocaleString("pt-BR") }} metas batidas</strong>
                   · {{ card.item.metas.avaliadas.toLocaleString("pt-BR") }} auditoria(s) avaliada(s)
                 </div>
@@ -308,13 +317,6 @@ const visualizacaoKey = computed(() => {
                   size="md"
                   class="podium-meta-badge"
                 />
-                <div
-                  v-if="temCancelamento(card.item)"
-                  class="ranking-cancel-badge"
-                >
-                  <fa icon="triangle-exclamation" />
-                  <span>{{ cancelamentoLabel(card.item) }}</span>
-                </div>
                 <div class="podium-chip">
                   <fa icon="chart-bar" />
                   <span>{{ valorPrincipal(card.item) }}</span>
@@ -339,7 +341,6 @@ const visualizacaoKey = computed(() => {
                 v-for="(l, i) in itensRestantes"
                 :key="l._id"
                 class="card row ranking-row ranking-reveal"
-                :class="temCancelamento(l) ? 'has-cancelamento' : ''"
                 style="padding: 14px 18px"
                 :style="{ animationDelay: `${(i + 1) * 55}ms` }"
               >
@@ -358,6 +359,7 @@ const visualizacaoKey = computed(() => {
                   <div style="font-weight: 600">
                     {{ l.nome }}
                     <span
+                      v-if="exibirDetalhesLoja"
                       class="muted"
                       style="font-weight: 400; font-size: 12px"
                     >
@@ -367,16 +369,12 @@ const visualizacaoKey = computed(() => {
                   </div>
                   <div class="muted" style="font-size: 12px">
                     Nível {{ l.nivel }} ·
-                    {{ l.totalLidos.toLocaleString("pt-BR") }} itens ·
-                    {{ l.totalAuditorias || 0 }} auditoria(s)
+                    {{ l.totalLidos.toLocaleString("pt-BR") }} itens
+                    <template v-if="exibirDetalhesLoja"> · {{ l.totalAuditorias || 0 }} auditoria(s)</template>
                   </div>
-                  <div v-if="l.metas" class="muted ranking-metas">
+                  <div v-if="exibirDetalhesLoja && l.metas" class="muted ranking-metas">
                     <strong>{{ l.metas.batidas.toLocaleString("pt-BR") }} metas batidas</strong>
                     · {{ l.metas.avaliadas.toLocaleString("pt-BR") }} avaliada(s)
-                  </div>
-                  <div v-if="temCancelamento(l)" class="ranking-row-alert">
-                    <fa icon="triangle-exclamation" />
-                    {{ cancelamentoLabel(l) }}
                   </div>
                 </div>
                 <div style="width: 130px">
@@ -407,6 +405,17 @@ const visualizacaoKey = computed(() => {
 </template>
 
 <style scoped>
+.demo-header {
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  font-size: 13px;
+}
+
+.demo-header a {
+  color: var(--text);
+  text-decoration: underline;
+}
+
 .ranking-metas {
   margin-top: 6px;
   font-size: 12px;
@@ -495,12 +504,6 @@ const visualizacaoKey = computed(() => {
   transform: translateY(-4px);
   box-shadow: var(--shadow-lg);
   filter: saturate(1.06);
-}
-
-.podium-card.has-cancelamento,
-.ranking-row.has-cancelamento {
-  border-color: rgba(239, 68, 68, 0.42);
-  box-shadow: 0 14px 34px rgba(127, 29, 29, 0.12);
 }
 
 .podium-card.rank-1 {
@@ -593,36 +596,6 @@ const visualizacaoKey = computed(() => {
   font-size: 13px;
 }
 
-.ranking-cancel-badge,
-.ranking-row-alert {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: #c5221c;
-  background: linear-gradient(
-    180deg,
-    rgba(185, 28, 28, 0.28),
-    rgba(127, 29, 29, 0.2)
-  );
-  border: 1px solid rgba(248, 113, 113, 0.42);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.08),
-    0 8px 18px rgba(127, 29, 29, 0.14);
-  border-radius: 999px;
-  font-size: 12px;
-  font-weight: 800;
-}
-
-.ranking-cancel-badge {
-  margin-top: 10px;
-  padding: 7px 10px;
-}
-
-.ranking-row-alert {
-  margin-top: 6px;
-  padding: 5px 9px;
-}
-
 .podium-chip {
   width: fit-content;
   margin: 18px auto 10px;
@@ -696,20 +669,6 @@ const visualizacaoKey = computed(() => {
 [data-theme="light"] .rankings-list-section {
   background: rgba(255, 255, 255, 0.82);
   border-color: rgba(89, 108, 165, 0.16);
-}
-
-[data-theme="light"] .ranking-cancel-badge,
-[data-theme="light"] .ranking-row-alert {
-  color: #9f1239;
-  background: linear-gradient(
-    180deg,
-    rgba(255, 241, 242, 0.98),
-    rgba(255, 228, 230, 0.94)
-  );
-  border-color: rgba(244, 63, 94, 0.34);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.85),
-    0 10px 20px rgba(190, 24, 93, 0.1);
 }
 
 @keyframes rankReveal {

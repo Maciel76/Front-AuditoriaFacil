@@ -9,6 +9,9 @@ const auth = useAuthStore();
 const ui = useUiStore();
 const route = useRoute();
 const router = useRouter();
+const exibirAtalhosRanking = computed(() =>
+  auth.podeGerenciar && ["ranking-lojas", "ranking-colaboradores"].includes(route.name),
+);
 let resizeHandler;
 
 const sidebarCompacta = ref(localStorage.getItem("na_sidebar_compacta") === "true");
@@ -316,7 +319,15 @@ onBeforeUnmount(() => {
             </div>
           </div>
         </div>
-        <div class="row gap-2">
+        <nav v-if="exibirAtalhosRanking" class="topbar-rankings" aria-label="Rankings">
+          <RouterLink to="/rankings/lojas" active-class="active">
+            <fa icon="ranking-star" /> Ranking de lojas
+          </RouterLink>
+          <RouterLink to="/rankings/colaboradores" active-class="active">
+            <fa icon="users" /> Ranking de colaboradores
+          </RouterLink>
+        </nav>
+        <div class="row gap-2 topbar-actions">
           <span
             class="badge tipo-ETIQUETA"
             v-if="diaSemana === 1 || diaSemana === 4"

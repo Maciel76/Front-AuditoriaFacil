@@ -400,7 +400,7 @@ const lojasFiltradas = computed(() => {
         </div>
 
         <div class="store-card-footer">
-          <span :id="`store-action-${loja._id}`">Ver perfil analítico</span>
+          <span :id="`store-action-${loja._id}`">Ver perfil da loja</span>
           <span class="store-card-arrow"><fa icon="chevron-right" aria-hidden="true" /></span>
         </div>
       </RouterLink>
