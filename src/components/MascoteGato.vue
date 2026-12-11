@@ -1,5 +1,7 @@
 <script setup>
 import { onBeforeUnmount, onMounted, ref } from "vue";
+import MascoteAnime from "@/components/MascoteAnime.vue";
+import { mascotesAnime } from "@/utils/movimentoDecorativo";
 import { carregarLottie } from "@/utils/lottiePlayer";
 
 const props = defineProps({
@@ -23,6 +25,7 @@ const mascotes = {
   "mascote-gato": { nome: "Gatinho Companheiro", carregar: () => import("@/assets/animations/loader-cat.json") },
   "mascote-saltitante": { nome: "Mascote Saltitante", carregar: () => import("@/assets/animations/mascote-saltitante.json") },
 };
+const nomeMascoteAnime = mascotesAnime[props.codigo];
 const container = ref(null);
 const visivel = ref(false);
 const falhou = ref(false);
@@ -38,14 +41,14 @@ function parar() {
 
 function alternar(mostrar) {
   parar();
-  if (encerrado || document.hidden || !animacao?.isLoaded) return;
+  if (encerrado || document.hidden || (!nomeMascoteAnime && !animacao?.isLoaded)) return;
   visivel.value = mostrar;
   if (movimentoReduzido.matches) {
     visivel.value = true;
-    animacao.goToAndStop(0, true);
+    animacao?.goToAndStop(0, true);
     return;
   }
-  if (mostrar) animacao.goToAndPlay(0, true);
+  if (mostrar) animacao?.goToAndPlay(0, true);
   if (!props.previa) temporizador = setTimeout(() => alternar(!mostrar), mostrar ? 7000 : 3000);
 }
 
@@ -58,6 +61,10 @@ onMounted(async () => {
   movimentoReduzido = window.matchMedia("(prefers-reduced-motion: reduce)");
   movimentoReduzido.addEventListener("change", retomar);
   document.addEventListener("visibilitychange", retomar);
+  if (nomeMascoteAnime) {
+    retomar();
+    return;
+  }
   try {
     const [lottie, arquivo] = await Promise.all([
       carregarLottie(), mascotes[props.codigo].carregar(),
@@ -90,7 +97,9 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="mascote-gato" :data-visivel="visivel && !falhou">
-    <div ref="container" class="mascote-gato-player" :class="{ visivel: visivel && !falhou }" :aria-hidden="!visivel || falhou" role="img" :aria-label="mascotes[codigo]?.nome || 'Mascote'" />
+    <div ref="container" class="mascote-gato-player" :class="{ visivel: visivel && !falhou }" :aria-hidden="!visivel || falhou" role="img" :aria-label="nomeMascoteAnime || mascotes[codigo]?.nome || 'Mascote'">
+      <MascoteAnime v-if="nomeMascoteAnime && visivel" :codigo="codigo" />
+    </div>
     <div v-if="$slots.fallback" class="mascote-fallback" :class="{ visivel: !visivel || falhou }" :aria-hidden="visivel && !falhou"><slot name="fallback" /></div>
     <small v-if="falhou && previa" class="muted">Prévia indisponível</small>
   </div>

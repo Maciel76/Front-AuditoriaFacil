@@ -17,6 +17,12 @@ const routes = [
     meta: { publica: true },
   },
   {
+    path: "/coletores",
+    name: "coletores-publicos",
+    component: () => import("@/views/PortalColetores.vue"),
+    meta: { publica: true },
+  },
+  {
     path: "/portal",
     name: "portal",
     component: () => import("@/views/ColaboradorPortal.vue"),

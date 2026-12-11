@@ -839,7 +839,7 @@ const conquistaDetalhe = computed(() => {
   opacity: 0;
 }
 
-:global([data-theme="light"]) .perfil-modal-dialog {
+[data-theme="light"] .perfil-modal-dialog {
   background: rgba(255, 255, 255, 0.98);
 }
 

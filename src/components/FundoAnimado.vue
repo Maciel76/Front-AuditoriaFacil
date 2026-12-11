@@ -1,5 +1,7 @@
 <script setup>
 import { computed } from "vue";
+import FundoAnime from "@/components/FundoAnime.vue";
+import { fundosAnime } from "@/utils/movimentoDecorativo";
 import CapaLottie from "@/components/CapaLottie.vue";
 
 const props = defineProps({ fundo: { type: Object, default: null } });
@@ -12,7 +14,8 @@ const efeito = computed(() => efeitos[props.fundo?.codigo]);
 </script>
 
 <template>
-  <CapaLottie v-if="['fundo-copa-2026', 'fundo-natal'].includes(fundo?.codigo)" :key="fundo.codigo" :codigo="fundo.codigo" />
+  <FundoAnime v-if="fundosAnime.has(fundo?.codigo)" :key="fundo.codigo" :codigo="fundo.codigo" />
+  <CapaLottie v-else-if="['fundo-copa-2026', 'fundo-natal'].includes(fundo?.codigo)" :key="fundo.codigo" :codigo="fundo.codigo" />
   <div v-else-if="efeito" class="fundo-animado" :class="`fundo-efeito-${efeito}`" aria-hidden="true">
     <div class="fundo-luz luz-a" />
     <div class="fundo-luz luz-b" />

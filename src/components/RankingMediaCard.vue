@@ -147,7 +147,7 @@ const temDadosMeta = computed(() =>
   color: #bbf7d0;
 }
 
-:global([data-theme="light"]) .meta-pill.ok {
+[data-theme="light"] .meta-pill.ok {
   color: #166534;
 }
 

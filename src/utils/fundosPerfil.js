@@ -1,6 +1,9 @@
 // A mesma composição é usada na prévia da loja e nos dois perfis.
 // A base acompanha o tema do portal para preservar a leitura dos textos.
 const fundos = {
+  "fundo-vagalumes": { background: "color-mix(in srgb, #218168 17%, var(--bg-1))", borderColor: "#21816866" },
+  "fundo-mare-bioluminescente": { background: "color-mix(in srgb, #3378bd 16%, var(--bg-1))", borderColor: "#3378bd66" },
+  "fundo-trem-lua": { background: "color-mix(in srgb, #865797 17%, var(--bg-1))", borderColor: "#86579766" },
   "fundo-natal": { background: "linear-gradient(135deg, color-mix(in srgb, #dc2626 15%, var(--bg-1)), color-mix(in srgb, #16a34a 12%, var(--bg-1)))", borderColor: "#dc262666" },
   "fundo-copa-2026": { background: "linear-gradient(135deg, color-mix(in srgb, #16a34a 18%, var(--bg-1)), var(--bg-1))", borderColor: "#22c55e66" },
   "fundo-estrelas": { background: "linear-gradient(135deg, color-mix(in srgb, #1d4ed8 25%, var(--bg-1)), var(--bg-1))", borderColor: "#60a5fa66", "--fundo-cor-a": "#93c5fd", "--fundo-cor-b": "#6366f1" },

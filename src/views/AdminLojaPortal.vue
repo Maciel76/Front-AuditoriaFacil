@@ -19,7 +19,6 @@ const categorias = [
   { codigo: "mascote", nome: "Mascotes" },
   { codigo: "fundo", nome: "Fundos" },
   { codigo: "moldura", nome: "Molduras" },
-  { codigo: "titulo", nome: "Títulos" },
 ];
 const visiveis = computed(() => catalogo.value.filter((item) => categoria.value === "todos" || item.categoria === categoria.value));
 const alterados = computed(() => catalogo.value.filter((item) => item.novoPreco !== item.preco));

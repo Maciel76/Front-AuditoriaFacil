@@ -38,7 +38,7 @@ defineProps({
   font-size: 10px;
 }
 
-:global([data-theme="light"]) .meta-badge {
+[data-theme="light"] .meta-badge {
   color: #166534;
   background: rgba(187, 247, 208, 0.7);
 }

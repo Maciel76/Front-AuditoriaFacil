@@ -42,6 +42,8 @@ import PerfilPublicoColaborador from "@/components/PerfilPublicoColaborador.vue"
 import StoreAvatar from "@/components/StoreAvatar.vue";
 import MolduraPerfil from "@/components/MolduraPerfil.vue";
 import LojaPortal from "@/components/LojaPortal.vue";
+import MarcosTitulos from "@/components/MarcosTitulos.vue";
+import TituloConquista from "@/components/TituloConquista.vue";
 import MascoteGato from "@/components/MascoteGato.vue";
 
 const route = useRoute();
@@ -784,7 +786,6 @@ async function carregarColegas() {
         totalAuditorias: perfil.value.totalAuditorias,
         totalItensLidos: perfil.value.totalItensLidos,
         taxaConformidade: perfil.value.taxaConformidade,
-        tituloPerfil: perfil.value.tituloPerfil,
         euMesmo: true,
       });
     }
@@ -1110,7 +1111,7 @@ const pontuacaoProxNivel = computed(() => nivel.value * 500);
 const pctNivel = computed(() => {
   const pts = perfil.value?.pontuacao || 0;
   const base = (nivel.value - 1) * 500;
-  return Math.min(100, ((pts - base) / 500) * 100);
+  return Math.max(0, Math.min(100, ((pts - base) / 500) * 100));
 });
 
 // Mapa de _id → posição no ranking de itens lidos (top 3 ganham destaque)
@@ -1709,10 +1710,17 @@ onBeforeUnmount(() => {
             hidden
             @change="enviarAvatar"
           />
-          <div class="topbar-greet">
+          <button
+            type="button"
+            class="topbar-greet topbar-conta"
+            :aria-pressed="abaAtiva === 'configuracoes'"
+            aria-label="Configurações da conta"
+            title="Configurações da conta"
+            @click="abaAtiva = 'configuracoes'"
+          >
             <small class="muted">Bem-vindo</small>
-            <strong>{{ primeiroNome }}</strong>
-          </div>
+            <strong>{{ primeiroNome }} <fa icon="chevron-right" /></strong>
+          </button>
         </div>
         <div v-else class="topbar-left topbar-left-profile">
           <button
@@ -1729,10 +1737,27 @@ onBeforeUnmount(() => {
           <button v-if="!exibindoPerfilPublico" class="portal-moedas" :aria-label="formatNum(saldoMoedas) + ' moedas. Abrir loja'" title="Abrir loja" @click="abaAtiva = 'loja'">
             <fa icon="coins" /><span>{{ formatNum(saldoMoedas) }}</span>
           </button>
-          <button v-if="!exibindoPerfilPublico" class="btn ghost icon-btn" :class="{ 'config-ativa': abaAtiva === 'configuracoes' }" :aria-pressed="abaAtiva === 'configuracoes'" @click="abaAtiva = 'configuracoes'" title="Configurações" aria-label="Configurações">
-            <fa icon="gear" />
-          </button>
-          <button class="btn ghost icon-btn" @click="sair" title="Sair" aria-label="Sair">
+          <div
+            v-if="!exibindoPerfilPublico"
+            class="perfil-xp"
+            :style="{ '--perfil-tom': perfil.tituloPerfil?.fundo }"
+            :title="'Meta para o próximo nível: ' + formatNum(pontuacaoProxNivel) + ' XP'"
+          >
+            <div class="perfil-xp-valores">
+              <strong>Nível {{ formatNum(nivel) }}</strong>
+              <span>{{ formatNum(perfil.pontuacao) }} XP</span>
+            </div>
+            <div
+              class="perfil-xp-trilho"
+              role="progressbar"
+              :aria-label="'Progresso para o nível ' + (nivel + 1)"
+              :aria-valuenow="Math.round(pctNivel)"
+              :aria-valuetext="formatNum(perfil.pontuacao) + ' de ' + formatNum(pontuacaoProxNivel) + ' XP'"
+            >
+              <span :style="{ width: pctNivel + '%' }" />
+            </div>
+          </div>
+          <button v-else class="btn ghost icon-btn" @click="sair" title="Sair" aria-label="Sair">
             <fa icon="right-from-bracket" />
           </button>
         </div>
@@ -1753,104 +1778,90 @@ onBeforeUnmount(() => {
       </main>
 
       <!-- ABA INÍCIO -->
-      <main v-else-if="abaAtiva === 'inicio'" class="app-content">
-        <section class="card glow nivel-card fundo-personalizado" :class="{ 'com-moldura': perfil.molduraPerfil }" :style="estiloFundoPerfil(perfil.fundoPerfil)">
+      <main v-else-if="abaAtiva === 'inicio'" class="app-content app-content-inicio">
+        <section
+          class="card nivel-card fundo-personalizado"
+          :class="{ 'com-moldura': perfil.molduraPerfil }"
+          :style="estiloFundoPerfil(perfil.fundoPerfil)"
+          aria-labelledby="perfil-nome"
+        >
           <MolduraPerfil :moldura="perfil.molduraPerfil" />
           <FundoAnimado :fundo="perfil.fundoPerfil" />
           <div class="nivel-card-head">
-            <MascoteGato v-if="perfil.mascotePerfil" :key="perfil.mascotePerfil.codigo" :codigo="perfil.mascotePerfil.codigo" class="nivel-mascote">
-              <template #fallback>
-                <div class="nivel-emblema">
-                  <div class="nivel-num">{{ nivel }}</div>
-                  <small>Nível</small>
-                </div>
-              </template>
-            </MascoteGato>
-            <div v-else class="nivel-emblema">
-              <div class="nivel-num">{{ nivel }}</div>
-              <small>Nível</small>
-            </div>
-            <div class="nivel-info">
-              <h3 class="nome">{{ perfil.nome }}</h3>
-              <span v-if="perfil.tituloPerfil" class="portal-titulo" :style="{ color: perfil.tituloPerfil.cor }"><fa :icon="perfil.tituloPerfil.icone" /> {{ perfil.tituloPerfil.nome }}</span>
-              <div class="muted nome-sub">
-                <fa icon="id-badge" /> {{ perfil.codigoExterno }}
-                <span v-if="perfil.cargo"> · {{ perfil.cargo }}</span>
-                <span v-if="perfil.mascotePerfil"> · Nível {{ nivel }}</span>
-              </div>
-              <div class="xp-row">
-                <span class="xp-pts">{{ formatNum(perfil.pontuacao) }} XP</span>
-                <span class="muted xp-target"
-                  >Próx.: {{ formatNum(pontuacaoProxNivel) }}</span
-                >
-              </div>
-              <div class="progress xp-bar">
-                <span :style="{ width: pctNivel + '%' }" />
-              </div>
-            </div>
-          </div>
-          <div class="perfil-conquistas">
-            <div v-if="conquistasPerfil.length" class="perfil-conquistas-lista" aria-label="Conquistas desbloqueadas">
-              <button
-                v-for="conquista in conquistasPerfil"
-                :key="conquista.codigo"
-                type="button"
-                class="perfil-conquista"
-                :style="{ '--conquista-cor': TIER_INFO[conquista.tierExibido]?.cor || '#94a3b8' }"
-                :title="altImagemConquistaTier(conquista, conquista.tierExibido)"
-                :aria-label="'Ver conquista ' + altImagemConquistaTier(conquista, conquista.tierExibido)"
-                @click="abrirDetalheConquista(conquista)"
-              >
-                <img
-                  v-if="imagemConquistaPorTier(conquista, conquista.tierExibido)"
-                  :src="imagemConquistaPorTier(conquista, conquista.tierExibido)"
-                  :alt="altImagemConquistaTier(conquista, conquista.tierExibido)"
-                  width="64"
-                  height="64"
-                  loading="lazy"
-                  decoding="async"
+            <div class="perfil-identidade">
+              <div class="perfil-retrato">
+                <ColaboradorAvatar
+                  class="perfil-avatar"
+                  :nome="perfil.nome"
+                  :avatar-url="perfil.avatarUrl"
+                  :size="68"
+                  :font-size="23"
                 />
-                <span v-else aria-hidden="true">{{ iconeConquista(conquista) }}</span>
-              </button>
+                <MascoteGato
+                  v-if="perfil.mascotePerfil"
+                  :key="perfil.mascotePerfil.codigo"
+                  :codigo="perfil.mascotePerfil.codigo"
+                  class="perfil-mascote"
+                />
+              </div>
+              <div class="perfil-identidade-texto">
+                <h3 id="perfil-nome">{{ perfil.nome }}</h3>
+                <div class="perfil-meta">
+                  <span v-if="perfil.codigoExterno"><fa icon="id-badge" /> {{ perfil.codigoExterno }}</span>
+                  <span v-if="perfil.cargo">{{ perfil.cargo }}</span>
+                </div>
+                <TituloConquista :titulo="perfil.tituloPerfil" />
+              </div>
             </div>
-            <p v-else class="muted perfil-conquistas-vazio">
-              {{ conquistasDisponiveisPerfil.length ? 'Escolha suas miniaturas na aba Conquistas.' : 'Suas conquistas aparecerão aqui quando forem desbloqueadas.' }}
-            </p>
+            <div class="perfil-conquistas">
+              <div v-if="conquistasPerfil.length" class="perfil-conquistas-lista" role="group" aria-label="Conquistas no perfil">
+                <button
+                  v-for="conquista in conquistasPerfil"
+                  :key="conquista.codigo"
+                  type="button"
+                  class="perfil-conquista"
+                  :style="{ '--conquista-cor': TIER_INFO[conquista.tierExibido]?.cor || '#94a3b8' }"
+                  :title="altImagemConquistaTier(conquista, conquista.tierExibido)"
+                  :aria-label="'Ver conquista ' + altImagemConquistaTier(conquista, conquista.tierExibido)"
+                  @click="abrirDetalheConquista(conquista)"
+                >
+                  <img
+                    v-if="imagemConquistaPorTier(conquista, conquista.tierExibido)"
+                    :src="imagemConquistaPorTier(conquista, conquista.tierExibido)"
+                    :alt="altImagemConquistaTier(conquista, conquista.tierExibido)"
+                    width="64"
+                    height="64"
+                    loading="lazy"
+                    decoding="async"
+                  />
+                  <span v-else aria-hidden="true">{{ iconeConquista(conquista) }}</span>
+                </button>
+              </div>
+              <p v-else class="muted perfil-conquistas-vazio">
+                {{ conquistasDisponiveisPerfil.length ? 'Escolha suas miniaturas na aba Conquistas.' : 'Suas conquistas aparecerão aqui quando forem desbloqueadas.' }}
+              </p>
+            </div>
+          </div>
 
-          </div>
-          <div class="nivel-stats">
+          <dl class="nivel-stats">
             <div>
-              <strong>{{ formatNum(perfil.totalItensLidos) }}</strong>
-              <small class="muted">itens lidos</small>
+              <dt><fa icon="boxes-stacked" /> Itens lidos</dt>
+              <dd>{{ formatNum(perfil.totalItensLidos) }}</dd>
             </div>
             <div>
-              <strong>{{ formatNum(perfil.totalAuditorias) }}</strong>
-              <small class="muted">auditorias</small>
+              <dt><fa icon="clipboard-check" /> Auditorias</dt>
+              <dd>{{ formatNum(perfil.totalAuditorias) }}</dd>
             </div>
-            <div
-              class="ranking-stat"
-              :class="{
-                'rank-ouro': rankingGeral.posicao === 1,
-                'rank-prata': rankingGeral.posicao === 2,
-                'rank-bronze': rankingGeral.posicao === 3,
-              }"
-            >
-              <strong v-if="rankingGeral.posicao" class="rank-pos">
-                <span v-if="rankingGeral.posicao === 1" class="rank-trophy"
-                  >🏆</span
-                >
-                <span v-else-if="rankingGeral.posicao === 2" class="rank-trophy"
-                  >🥈</span
-                >
-                <span v-else-if="rankingGeral.posicao === 3" class="rank-trophy"
-                  >🥉</span
-                >
-                <span v-else class="rank-num">#</span>{{ rankingGeral.posicao }}
-              </strong>
-              <strong v-else class="rank-pos rank-nd">—</strong>
-              <small class="muted">ranking geral</small>
+            <div>
+              <dt><fa icon="ranking-star" /> Ranking geral</dt>
+              <dd v-if="rankingGeral.posicao">
+                #{{ formatNum(rankingGeral.posicao) }}
+                <span v-if="rankingGeral.posicao <= 3" class="perfil-medalha" aria-hidden="true">{{ ['🏆', '🥈', '🥉'][rankingGeral.posicao - 1] }}</span>
+              </dd>
+              <dd v-else aria-label="Sem posição">—</dd>
             </div>
-          </div>
+          </dl>
+
         </section>
 
         <section v-if="metricas?.porTipo?.length" class="kpis-tipos">
@@ -1999,9 +2010,7 @@ onBeforeUnmount(() => {
                   <strong>{{ nomeColegaLista(colega.nome) }}</strong>
                   <small v-if="colega.euMesmo" class="colega-eu-label">Você</small>
                   <small class="muted">{{ perfil?.loja?.nome || lojaSelecionada?.nome || "Loja" }}</small>
-                  <small v-if="colega.tituloPerfil" class="colega-titulo" :style="{ color: colega.tituloPerfil.cor }">
-                    <fa :icon="colega.tituloPerfil.icone" /> {{ colega.tituloPerfil.nome }}
-                  </small>
+                  <TituloConquista compacto :titulo="colega.euMesmo ? perfil.tituloPerfil : colega.tituloPerfil" />
                 </div>
               </div>
               <div class="colega-link">
@@ -2015,6 +2024,7 @@ onBeforeUnmount(() => {
 
       <!-- ABA CONQUISTAS -->
       <main v-else-if="abaAtiva === 'conquistas'" class="app-content">
+        <MarcosTitulos :marcos="perfil.marcosTitulos" :titulo-atual="perfil.tituloPerfil" />
         <section class="card">
             <div class="perfil-conquistas-titulo">
               <span>Conquistas no perfil <span class="muted">{{ conquistasPerfil.length }}</span></span>
@@ -2876,8 +2886,6 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.nivel-card.com-moldura { position: relative; padding: clamp(38px, 6vw, 52px); border: 0; }
-
 .portal-shell {
   min-height: 100vh;
   background:
@@ -3060,8 +3068,16 @@ onBeforeUnmount(() => {
 .topbar-acoes { display: flex; align-items: center; gap: 8px; }
 .portal-moedas { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 8px 10px; border-radius: 12px; border: 1px solid rgba(245,158,11,.3); background: rgba(245,158,11,.12); color: var(--text); font-size: 12px; font-weight: 700; cursor: pointer; }
 .portal-moedas svg { color: #d99a13; }
-.config-ativa { outline: 2px solid var(--primary); outline-offset: 2px; }
-.portal-titulo { display: inline-flex; align-items: center; gap: 5px; margin: 5px 0; font-size: 12px; font-weight: 700; }
+.topbar-conta {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+.topbar-conta svg { margin-inline-start: 2px; font-size: .58em; color: var(--primary); }
+.topbar-conta:is(:hover, [aria-pressed="true"]) strong { color: var(--primary); }
 @media (max-width: 420px) {
   .app-topbar { gap: 8px; padding: 12px; flex-wrap: wrap; }
   .topbar-acoes { gap: 6px; margin-left: auto; }
@@ -3561,32 +3577,71 @@ onBeforeUnmount(() => {
   padding: 4px 16px 20px;
 }
 
+.app-content-inicio { grid-template-columns: minmax(0, 1fr); }
+
 .nivel-card {
-  padding: 18px;
+  --perfil-padding: clamp(16px, 2.75vw, 26px);
+  container-type: inline-size;
+  padding: var(--perfil-padding);
+  border-radius: 20px;
+  background:
+    radial-gradient(ellipse at 0 0, color-mix(in srgb, var(--primary) 12%, transparent), transparent 68%),
+    var(--bg-1);
+}
+.nivel-card.com-moldura {
+  padding: clamp(34px, 5.5vw, 50px);
 }
 .nivel-card-head {
-  display: flex;
-  gap: 14px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(230px, .72fr);
+  gap: clamp(12px, 2.8vw, 28px);
   align-items: center;
 }
-.nivel-emblema {
-  flex-shrink: 0;
-  width: 80px;
-  height: 80px;
-  border-radius: 22px;
-  background: var(--grad-primary);
-  color: #fff;
+.perfil-identidade {
   display: grid;
-  place-items: center;
-  text-align: center;
-  box-shadow: 0 12px 28px rgba(124, 92, 255, 0.38);
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(10px, 2vw, 18px);
 }
-.nivel-mascote {
-  --mascote-escala: 1.2;
-  flex-shrink: 0;
-  width: 112px;
-  height: 100px;
+.perfil-avatar {
+  outline: 1px solid var(--border);
+  outline-offset: 4px;
+}
+.perfil-identidade-texto h3 {
   margin: 0;
+  font-size: clamp(1.14rem, 2.6vw, 1.7rem);
+  line-height: 1.12;
+  font-weight: 800;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+.perfil-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  column-gap: 12px;
+  row-gap: 3px;
+  margin: 5px 0 8px;
+  color: var(--text-dim);
+  font-size: .78rem;
+}
+.perfil-meta svg { margin-inline-end: 2px; }
+.perfil-retrato { position: relative; }
+.perfil-mascote {
+  position: absolute;
+  right: -8px;
+  bottom: -9px;
+  width: 48px;
+  height: 40px;
+  margin: 0;
+}
+.perfil-xp {
+  min-width: 106px;
+  padding: 7px 9px;
+  border: 1px solid #91c5f043;
+  border-radius: 10px;
+  color: #f1f8ff;
+  background: radial-gradient(ellipse at top right, #ffffff15, transparent 65%), var(--perfil-tom, #1d2d52);
 }
 .colega-mascote {
   --mascote-escala: 1.2;
@@ -3595,47 +3650,33 @@ onBeforeUnmount(() => {
   height: 54px;
   margin: 0;
 }
-.nivel-num {
-  font-size: 30px;
-  font-weight: 800;
-  line-height: 1;
-}
-.nivel-emblema small {
-  font-size: 10px;
-  opacity: 0.85;
-  letter-spacing: 0.5px;
-  text-transform: uppercase;
-}
-.nivel-info {
-  flex: 1;
-  min-width: 0;
-}
-.nivel-info .nome {
-  margin: 0;
-  font-size: 17px;
-}
-.nome-sub {
-  font-size: 12px;
-  margin: 2px 0 8px;
-}
-.xp-row {
+.perfil-xp-valores {
   display: flex;
+  align-items: baseline;
   justify-content: space-between;
-  font-size: 12px;
-  margin-bottom: 4px;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  font-size: .72rem;
+  font-variant-numeric: tabular-nums;
 }
-.xp-pts {
-  font-weight: 700;
-  color: var(--text);
+.perfil-xp-valores span { color: #d6e4f8; font-size: .65rem; }
+.perfil-xp-trilho {
+  height: 4px;
+  margin-top: 5px;
+  border-radius: 4px;
+  overflow: hidden;
+  background: #ffffff25;
 }
-.xp-target {
-  font-size: 11px;
-}
-.xp-bar {
-  height: 8px;
+.perfil-xp-trilho span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #a995ff, #6ce9fc);
 }
 .perfil-conquistas {
-  margin-top: 16px;
+  min-width: 0;
+  container-type: inline-size;
+  text-align: center;
 }
 .perfil-conquistas-titulo {
   display: flex;
@@ -3744,20 +3785,21 @@ onBeforeUnmount(() => {
 .perfil-conquistas-lista {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
 }
 .perfil-conquista {
   display: grid;
   place-items: center;
-  flex: 0 0 64px;
-  width: 64px;
-  height: 72px;
-  padding: 4px;
+  width: clamp(34px, 18cqw, 64px);
+  aspect-ratio: 1 / 1.08;
+  padding: 2px;
   border: 0;
-  border-radius: 12px;
+  border-radius: 8px;
   background: transparent;
   cursor: pointer;
-  font-size: 28px;
+  font-size: clamp(1.75rem, 11cqw, 2.25rem);
   transition: filter 0.15s;
 }
 .perfil-conquista img {
@@ -3769,65 +3811,43 @@ onBeforeUnmount(() => {
 }
 .perfil-conquista:hover,
 .perfil-conquista:focus-visible {
-  background: transparent;
   filter: drop-shadow(0 0 5px var(--conquista-cor));
 }
 .perfil-conquista:focus-visible {
   outline: 2px solid var(--text);
-  outline-offset: 4px;
+  outline-offset: 2px;
 }
 .nivel-stats {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 10px;
-  margin-top: 14px;
-  padding-top: 14px;
-  border-top: 1px solid var(--border);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 17px 0 0;
+  padding: 11px 0;
+  border-block: 1px solid var(--border);
 }
-.nivel-stats > div {
-  display: grid;
+.nivel-stats > div { min-width: 0; padding-inline: clamp(6px, 2.2vw, 18px); }
+.nivel-stats > div:first-child { padding-inline-start: 0; }
+.nivel-stats > div + div { border-inline-start: 1px solid var(--border); }
+.nivel-stats dt {
+  color: var(--text-dim);
+  font-size: .74rem;
+  line-height: 1.25;
 }
-.nivel-stats strong {
-  font-size: 17px;
+.nivel-stats dt svg { margin-inline-end: 3px; color: var(--primary); }
+.nivel-stats dd {
+  margin: 4px 0 0;
+  font-size: clamp(1.02rem, 2.45vw, 1.36rem);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
 }
-.nivel-stats small {
-  font-size: 11px;
+.perfil-medalha { font-size: .75em; }
+@container (max-width: 580px) {
+  .nivel-card-head { grid-template-columns: minmax(0, 1fr); }
 }
-
-/* Ranking geral no nivel-card */
-.ranking-stat {
-  position: relative;
+@container (max-width: 300px) {
+  .nivel-stats dt svg { display: none; }
 }
-.rank-pos {
-  font-size: 17px;
-  display: flex;
-  align-items: center;
-  gap: 2px;
-}
-.rank-trophy {
-  font-style: normal;
-  font-size: 15px;
-}
-.rank-num {
-  font-size: 13px;
-  opacity: 0.6;
-}
-.rank-nd {
-  opacity: 0.4;
-}
-.rank-ouro .rank-pos {
-  color: #f59e0b;
-  text-shadow: 0 0 8px rgba(245, 158, 11, 0.45);
-}
-.rank-prata .rank-pos {
-  color: #94a3b8;
-  text-shadow: 0 0 8px rgba(148, 163, 184, 0.4);
-}
-.rank-bronze .rank-pos {
-  color: #f97316;
-  text-shadow: 0 0 8px rgba(249, 115, 22, 0.4);
-}
-
 .kpis-tipos {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -4606,17 +4626,17 @@ onBeforeUnmount(() => {
   box-shadow: none;
 }
 
-:global([data-theme="light"]) .crop-dialog {
+[data-theme="light"] .crop-dialog {
   background: rgba(255, 255, 255, 0.98);
 }
-:global([data-theme="light"]) .portal-header {
+[data-theme="light"] .portal-header {
   background: rgba(255, 255, 255, 0.72);
   backdrop-filter: blur(10px);
 }
-:global([data-theme="light"]) .conq-modal-backdrop {
+[data-theme="light"] .conq-modal-backdrop {
   background: rgba(28, 36, 61, 0.34);
 }
-:global([data-theme="light"]) .conq-modal {
+[data-theme="light"] .conq-modal {
   background:
     radial-gradient(
       circle at top left,
@@ -4631,14 +4651,14 @@ onBeforeUnmount(() => {
   border-color: rgba(89, 108, 165, 0.24);
   box-shadow: 0 30px 70px rgba(53, 70, 120, 0.22);
 }
-:global([data-theme="light"]) .conq-modal-section,
-:global([data-theme="light"]) .conq-req-item,
-:global([data-theme="light"]) .conq-history-item {
+[data-theme="light"] .conq-modal-section,
+[data-theme="light"] .conq-req-item,
+[data-theme="light"] .conq-history-item {
   background: rgba(255, 255, 255, 0.94);
   border-color: rgba(89, 108, 165, 0.18);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7);
 }
-:global([data-theme="light"]) .conq-req-item.unlocked {
+[data-theme="light"] .conq-req-item.unlocked {
   background:
     radial-gradient(
       circle at top left,
@@ -4655,17 +4675,17 @@ onBeforeUnmount(() => {
     inset 0 1px 0 rgba(255, 255, 255, 0.78),
     0 12px 24px rgba(22, 101, 52, 0.08);
 }
-:global([data-theme="light"]) .conq-status-badge.unlocked {
+[data-theme="light"] .conq-status-badge.unlocked {
   color: #fafafa;
   background: rgba(16, 185, 129, 0.16);
   border-color: rgba(16, 185, 129, 0.28);
 }
-:global([data-theme="light"]) .conq-status-badge.pending {
+[data-theme="light"] .conq-status-badge.pending {
   color: #475569;
   background: rgba(148, 163, 184, 0.14);
   border-color: rgba(100, 116, 139, 0.2);
 }
-:global([data-theme="light"]) .conq-tier-progress-track {
+[data-theme="light"] .conq-tier-progress-track {
   background: color-mix(
     in srgb,
     var(--req-tier-cor) 10%,
@@ -4676,14 +4696,14 @@ onBeforeUnmount(() => {
       color-mix(in srgb, var(--req-tier-cor) 14%, rgba(89, 108, 165, 0.18)),
     inset 0 1px 2px rgba(89, 108, 165, 0.08);
 }
-:global([data-theme="light"]) .theme-toggle.active {
+[data-theme="light"] .theme-toggle.active {
   background: linear-gradient(
     180deg,
     rgba(109, 92, 255, 0.14),
     rgba(17, 197, 255, 0.08)
   );
 }
-:global([data-theme="light"]) .bottom-nav {
+[data-theme="light"] .bottom-nav {
   background: rgba(255, 255, 255, 0.92);
 }
 

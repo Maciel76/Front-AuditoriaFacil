@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, watch } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { RouterLink, RouterView, useRoute, useRouter } from "vue-router";
 import { useAuthStore } from "@/stores/auth";
 import { useUiStore } from "@/stores/ui";
@@ -10,6 +10,22 @@ const ui = useUiStore();
 const route = useRoute();
 const router = useRouter();
 let resizeHandler;
+
+const sidebarCompacta = ref(localStorage.getItem("na_sidebar_compacta") === "true");
+const sidebarEmPrevia = ref(false);
+const sidebarRecolhida = computed(() => sidebarCompacta.value && !sidebarEmPrevia.value);
+
+function alternarSidebarDesktop() {
+  sidebarCompacta.value = !sidebarCompacta.value;
+  sidebarEmPrevia.value = false;
+  localStorage.setItem("na_sidebar_compacta", String(sidebarCompacta.value));
+}
+
+function preverSidebar(evento) {
+  if (evento.pointerType === "mouse" && sidebarCompacta.value) {
+    sidebarEmPrevia.value = true;
+  }
+}
 
 const navegacao = computed(() => {
   const base = [
@@ -128,7 +144,8 @@ const isDark = computed(
 function sincronizarSidebarMobile() {
   const mobile = window.innerWidth <= 900;
   document.body.classList.toggle("sidebar-open", mobile && ui.sidebarAberta);
-  if (!mobile) ui.fecharSidebar();
+  if (mobile) sidebarEmPrevia.value = false;
+  else ui.fecharSidebar();
 }
 
 watch(
@@ -156,31 +173,47 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="app-shell">
+  <div class="app-shell" :class="{ 'sidebar-compact': sidebarCompacta }">
     <aside
+      id="menu-lateral"
       class="sidebar"
-      :class="{ open: ui.sidebarAberta }"
+      :class="{ open: ui.sidebarAberta, 'sidebar-collapsed': sidebarRecolhida }"
+      @pointerenter="preverSidebar"
+      @pointerleave="sidebarEmPrevia = false"
       @click.self="ui.fecharSidebar()"
     >
       <div class="brand">
-        <StoreAvatar
-          v-if="auth.loja"
-          :nome="auth.loja.nome"
-          :avatar-url="auth.loja.avatarUrl"
-          :size="36"
-          :font-size="13"
-        />
-        <div v-else class="brand-mark"><fa icon="bolt" /></div>
-        <div class="brand-name">
-          Flashrub
-          <small>{{
-            auth.loja?.nome ||
-            (auth.isSuperAdmin ? "Administração" : "Sem loja")
-          }}</small>
+        <div class="brand-identity">
+          <StoreAvatar
+            v-if="auth.loja"
+            :nome="auth.loja.nome"
+            :avatar-url="auth.loja.avatarUrl"
+            :size="36"
+            :font-size="13"
+          />
+          <div v-else class="brand-mark"><fa icon="bolt" /></div>
+          <div class="brand-name">
+            Flashrub
+            <small>{{
+              auth.loja?.nome ||
+              (auth.isSuperAdmin ? "Administração" : "Sem loja")
+            }}</small>
+          </div>
         </div>
+        <button
+          type="button"
+          class="btn ghost sidebar-toggle"
+          aria-controls="menu-lateral"
+          :aria-expanded="!sidebarRecolhida"
+          :aria-label="sidebarCompacta ? 'Expandir menu lateral' : 'Recolher menu lateral'"
+          :title="sidebarCompacta ? 'Expandir menu lateral' : 'Recolher menu lateral'"
+          @click="alternarSidebarDesktop"
+        >
+          <fa icon="bars" />
+        </button>
       </div>
 
-      <div class="sidebar-body">
+      <nav class="sidebar-body" aria-label="Navegação principal">
         <RouterLink
           v-for="n in navegacao"
           :key="n.to"
@@ -188,21 +221,22 @@ onBeforeUnmount(() => {
           class="nav-item"
           :class="{ active: n.to === '/relatorios' && route.name === 'desempenho-colaboradores' }"
           active-class="active"
+          :aria-label="n.label"
           @click="ui.fecharSidebar()"
         >
           <fa class="ico" :icon="n.ico" />
-          <span>{{ n.label }}</span>
+          <span class="sidebar-label">{{ n.label }}</span>
           <span
             v-if="n.sup"
-            class="badge info"
+            class="badge info sidebar-label"
             style="margin-left: auto; font-size: 10px"
             >admin</span
           >
         </RouterLink>
-      </div>
+      </nav>
 
       <div class="sidebar-footer">
-        <div class="row" style="padding: 8px 4px">
+        <div class="row sidebar-profile">
           <div
             class="avatar"
             :style="
@@ -213,7 +247,7 @@ onBeforeUnmount(() => {
           >
             <span v-if="!auth.usuario?.avatarUrl">{{ iniciais }}</span>
           </div>
-          <div style="min-width: 0; flex: 1">
+          <div class="sidebar-profile-name">
             <div
               style="
                 font-size: 13px;
@@ -262,6 +296,8 @@ onBeforeUnmount(() => {
           <button
             class="btn ghost menu-mobile"
             @click="ui.toggleSidebar()"
+            aria-controls="menu-lateral"
+            :aria-expanded="ui.sidebarAberta"
             aria-label="Abrir menu lateral"
           >
             <fa icon="bars" />

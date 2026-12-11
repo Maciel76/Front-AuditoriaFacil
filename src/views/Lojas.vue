@@ -1,6 +1,5 @@
 <script setup>
 import { computed, onMounted, ref, watch } from "vue";
-import { useRouter } from "vue-router";
 import api from "@/services/api";
 import Loader from "@/components/Loader.vue";
 import { useAuthStore } from "@/stores/auth";
@@ -8,7 +7,6 @@ import StoreAvatar from "@/components/StoreAvatar.vue";
 import PeriodoSelector from "@/components/PeriodoSelector.vue";
 
 const auth = useAuthStore();
-const router = useRouter();
 const carregando = ref(true);
 const atualizando = ref(false);
 const erro = ref("");
@@ -23,6 +21,12 @@ const labelsTipo = {
   ETIQUETA: "Etiqueta",
   PRESENCA: "Presença",
   RUPTURA: "Ruptura",
+};
+
+const iconesTipo = {
+  ETIQUETA: "tags",
+  PRESENCA: "clipboard-check",
+  RUPTURA: "boxes-stacked",
 };
 
 const labelsPeriodo = {
@@ -117,16 +121,13 @@ function auditoriasPorTipo(loja) {
   return Object.entries(labelsTipo).map(([key, label]) => ({
     key,
     label,
+    icone: iconesTipo[key],
     total: Number(resumo.porTipo?.[key]?.totalAuditorias || 0),
   }));
 }
 
-function larguraConformidade(loja) {
-  return `${Math.max(0, Math.min(100, Number(resumoLoja(loja).taxaConformidade || 0)))}%`;
-}
-
-function abrirLoja(lojaId) {
-  router.push(`/lojas/${lojaId}`);
+function percentualConformidade(loja) {
+  return Math.max(0, Math.min(100, Number(resumoLoja(loja).taxaConformidade || 0)));
 }
 
 async function carregar() {
@@ -252,6 +253,7 @@ const lojasFiltradas = computed(() => {
       </div>
       <span class="spacer" />
       <PeriodoSelector
+        class="stores-period"
         v-model="periodo"
         v-model:dataInicio="dataInicio"
         v-model:dataFim="dataFim"
@@ -309,87 +311,99 @@ const lojasFiltradas = computed(() => {
     </div>
 
     <div v-else class="stores-grid" :class="{ 'is-refreshing': atualizando }">
-      <article
+      <RouterLink
         v-for="loja in lojasFiltradas"
         :key="loja._id"
-        class="card store-card glow"
-        role="link"
-        tabindex="0"
-        @click="abrirLoja(loja._id)"
-        @keydown.enter.prevent="abrirLoja(loja._id)"
-        @keydown.space.prevent="abrirLoja(loja._id)"
+        :to="`/lojas/${loja._id}`"
+        class="store-card"
+        :aria-labelledby="`store-name-${loja._id} store-action-${loja._id}`"
+        @keydown.space.prevent="$event.currentTarget.click()"
       >
-        <div class="row store-card-head">
+        <div class="store-card-head">
           <StoreAvatar
             :nome="loja.nome"
             :avatar-url="loja.avatarUrl"
-            :size="52"
-            :font-size="18"
+            :size="46"
+            :font-size="16"
             class="store-card-avatar"
           />
-
-          <div style="flex: 1; min-width: 0">
-            <div class="store-card-title">{{ loja.nome }}</div>
-            <div class="muted store-card-subtitle">
-              {{ localizacaoLoja(loja) }}
-            </div>
+          <div class="store-card-identity">
+            <h4 :id="`store-name-${loja._id}`">{{ loja.nome }}</h4>
+            <p>{{ localizacaoLoja(loja) }}</p>
           </div>
-
           <span
             v-if="String(loja._id) === String(auth.loja?._id || '')"
             class="badge ok"
-            >Sua loja</span
-          >
+          >Sua loja</span>
         </div>
 
-        <div class="store-card-stats">
-          <div class="store-card-stat store-card-stat-main">
-            <span class="muted">Itens lidos</span>
-            <strong>{{ formatarInteiro(resumoLoja(loja).totalLidos) }}</strong>
+        <dl class="store-card-metrics">
+          <div>
+            <dt>Itens lidos</dt>
+            <dd class="store-card-total">{{ formatarInteiro(resumoLoja(loja).totalLidos) }}</dd>
           </div>
-        </div>
+          <div class="store-card-compliance">
+            <dt>Conformidade</dt>
+            <dd>
+              {{
+                resumoLoja(loja).totalAuditorias > 0
+                  ? formatarPercentual(percentualConformidade(loja))
+                  : "—"
+              }}
+            </dd>
+            <span
+              class="store-card-ring"
+              aria-hidden="true"
+              :style="{ '--store-progress': percentualConformidade(loja) + '%' }"
+            ></span>
+          </div>
+        </dl>
 
-        <div class="store-card-progress">
-          <span :style="{ width: larguraConformidade(loja) }" />
-        </div>
-
-        <div class="store-card-types">
-          <span
-            v-for="tipoItem in auditoriasPorTipo(loja)"
-            :key="tipoItem.key"
-            class="store-type-pill"
-            :class="`tipo-${tipoItem.key}`"
-          >
-            <span>{{ tipoItem.label }}</span>
-            <strong>{{ formatarInteiro(tipoItem.total) }}</strong>
-          </span>
+        <div>
+          <div class="store-card-audits-heading">
+            <h5>Auditorias por tipo</h5>
+            <span v-if="resumoLoja(loja).tiposComAuditoria">
+              {{ formatarInteiro(resumoLoja(loja).tiposComAuditoria) }} de 3 tipos auditados
+            </span>
+          </div>
+          <dl class="store-card-types">
+            <div
+              v-for="tipoItem in auditoriasPorTipo(loja)"
+              :key="tipoItem.key"
+              class="store-card-type"
+              :class="`tipo-${tipoItem.key}`"
+            >
+              <dt>
+                <fa :icon="tipoItem.icone" aria-hidden="true" />
+                {{ tipoItem.label }}
+              </dt>
+              <dd>{{ formatarInteiro(tipoItem.total) }}</dd>
+            </div>
+          </dl>
         </div>
 
         <div class="store-card-insights">
-          <span class="muted">
-            Última: {{ formatarData(resumoLoja(loja).ultimaAuditoriaEm) }}
-          </span>
-          <span v-if="ultimaAuditoriaLoja(loja)?.tipo" class="muted">
-            {{
-              labelsTipo[ultimaAuditoriaLoja(loja).tipo] ||
-              ultimaAuditoriaLoja(loja).tipo
-            }}
-          </span>
-          <span v-if="custoRupturaLoja(loja)" class="muted">
-            Ruptura {{ formatarMoeda(custoRupturaLoja(loja)) }}
-          </span>
-          <span v-if="resumoLoja(loja).tiposComAuditoria" class="muted">
-            {{ formatarInteiro(resumoLoja(loja).tiposComAuditoria) }} tipos com
-            auditoria
-          </span>
+          <div class="store-card-last-audit">
+            <fa icon="calendar" aria-hidden="true" />
+            <span>
+              <template v-if="resumoLoja(loja).ultimaAuditoriaEm">Última auditoria em </template>
+              {{ formatarData(resumoLoja(loja).ultimaAuditoriaEm) }}
+            </span>
+            <span v-if="ultimaAuditoriaLoja(loja)?.tipo" class="badge" :class="`tipo-${ultimaAuditoriaLoja(loja).tipo}`">
+              {{ labelsTipo[ultimaAuditoriaLoja(loja).tipo] || ultimaAuditoriaLoja(loja).tipo }}
+            </span>
+          </div>
+          <div v-if="custoRupturaLoja(loja)" class="store-card-cost">
+            <span>Custo de ruptura</span>
+            <strong>{{ formatarMoeda(custoRupturaLoja(loja)) }}</strong>
+          </div>
         </div>
 
-        <div class="row store-card-footer">
-          <span class="muted">Ver perfil analítico</span>
-          <span class="spacer" />
-          <fa icon="chevron-right" />
+        <div class="store-card-footer">
+          <span :id="`store-action-${loja._id}`">Ver perfil analítico</span>
+          <span class="store-card-arrow"><fa icon="chevron-right" aria-hidden="true" /></span>
         </div>
-      </article>
+      </RouterLink>
     </div>
   </div>
 </template>
@@ -397,6 +411,7 @@ const lojasFiltradas = computed(() => {
 <style scoped>
 .stores-shell {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 18px;
 }
 
@@ -449,7 +464,7 @@ const lojasFiltradas = computed(() => {
 
 .stores-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
   gap: 16px;
 }
 
@@ -460,173 +475,275 @@ const lojasFiltradas = computed(() => {
 }
 
 .store-card {
+  --store-panel: color-mix(in srgb, var(--bg-1) 72%, var(--bg-2));
+  --store-link: #b5a8ff;
+  --store-etiqueta: #b5a8ff;
+  --store-presenca: #68dbd1;
+  --store-ruptura: #f6be79;
   display: grid;
-  gap: 14px;
-  color: inherit;
-  cursor: pointer;
-  transition:
-    transform 0.22s ease,
-    box-shadow 0.22s ease,
-    border-color 0.22s ease;
+  grid-template-rows: auto auto auto 1fr auto;
+  gap: 16px;
+  min-width: 0;
+  padding: 20px 20px 12px;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: var(--bg-2);
+  color: var(--text);
+  box-shadow: var(--shadow-sm);
+  container-type: inline-size;
+  transition: border-color 160ms ease, box-shadow 160ms ease;
 }
 
-.store-card:hover,
+[data-theme="light"] .store-card {
+  --store-link: #5141ba;
+  --store-etiqueta: #5845bd;
+  --store-presenca: #00766e;
+  --store-ruptura: #a15819;
+}
+
+.store-card:hover {
+  border-color: var(--store-link);
+  box-shadow: var(--shadow);
+}
+
 .store-card:focus-visible {
-  transform: translateY(-3px);
-  box-shadow: var(--shadow-lg);
-  border-color: var(--border-strong);
-}
-
-.store-card-avatar {
-  width: 52px;
-  height: 52px;
-  font-weight: 700;
+  outline: 2px solid var(--store-link);
+  outline-offset: 3px;
 }
 
 .store-card-head {
-  align-items: flex-start;
+  display: flex;
+  align-items: center;
   gap: 12px;
 }
 
-.store-card-title {
-  font-size: 18px;
-  font-weight: 700;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.store-card-subtitle {
-  font-size: 13px;
-  margin-top: 4px;
-}
-
-.store-card-stats {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
-}
-
-.store-card-stat {
-  display: grid;
-  gap: 4px;
-  min-width: 0;
-  padding: 10px;
-  border: 1px solid var(--border);
+.store-card-avatar {
   border-radius: 12px;
-  background: rgba(255, 255, 255, 0.03);
 }
 
-.store-card-stat-main {
-  grid-column: span 3;
-  grid-template-columns: 1fr auto;
-  align-items: center;
-}
-
-.store-card-stat-main .muted {
-  grid-column: 1;
-}
-
-.store-card-stat-main strong {
-  grid-column: 2;
-  grid-row: 1 / span 2;
-  font-size: 24px;
-}
-
-.store-card-stats strong {
-  font-size: 14px;
+.store-card-identity {
+  flex: 1;
   min-width: 0;
   overflow-wrap: anywhere;
 }
 
-.store-card-progress {
-  height: 8px;
-  border-radius: 999px;
-  overflow: hidden;
-  background: rgba(255, 255, 255, 0.08);
+.store-card-identity h4 {
+  margin: 0;
+  font-size: 18px;
+  line-height: 1.25;
 }
 
-.store-card-progress span {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-  background: var(--grad-primary);
+.store-card-identity p {
+  margin: 4px 0 0;
+  color: var(--text-dim);
+  font-size: 12px;
+}
+
+.store-card-metrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: stretch;
+  margin: 0;
+  border-radius: 12px;
+  background: var(--store-panel);
+}
+
+.store-card-metrics > div {
+  padding: 12px;
   min-width: 0;
+}
+
+.store-card-metrics dt {
+  color: var(--text-dim);
+  font-size: 12px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.store-card-metrics dd {
+  min-width: 0;
+  margin: 3px 0 0;
+  font-size: 22px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+
+.store-card-metrics .store-card-total {
+  font-size: 28px;
+  letter-spacing: -0.04em;
+}
+
+.store-card-compliance {
+  display: grid;
+  align-content: center;
+  border-inline-start: 1px solid var(--border);
+}
+
+.store-card-ring {
+  display: none;
+}
+
+.store-card-audits-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 10px;
+  margin-bottom: 10px;
+  color: var(--text-dim);
+  font-size: 11px;
+}
+
+.store-card-audits-heading h5 {
+  margin: 0;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 650;
 }
 
 .store-card-types {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
+  margin: 0;
+  padding: 10px 0;
+  border-block: 1px solid var(--border);
 }
 
-.store-type-pill {
-  display: grid;
-  gap: 4px;
+.store-card-type {
   min-width: 0;
-  padding: 9px 10px;
-  border-radius: 12px;
-  border: 1px solid var(--border);
-  background: var(--surface);
+  padding-inline: 10px;
 }
 
-.store-type-pill span {
-  color: var(--text-dim);
+.store-card-type:first-child {
+  padding-inline-start: 0;
+}
+
+.store-card-type + .store-card-type {
+  border-inline-start: 1px solid var(--border);
+}
+
+.store-card-type dt {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--store-type-ink);
   font-size: 11px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  font-weight: 650;
+  overflow-wrap: anywhere;
 }
 
-.store-type-pill strong {
-  font-size: 16px;
+.store-card-type dt svg {
+  flex-shrink: 0;
 }
 
-.store-type-pill.tipo-ETIQUETA {
-  border-color: rgba(124, 92, 255, 0.28);
+.store-card-type dd {
+  margin: 4px 0 0;
+  font-size: 18px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
 }
 
-.store-type-pill.tipo-PRESENCA {
-  border-color: rgba(34, 211, 238, 0.26);
-}
-
-.store-type-pill.tipo-RUPTURA {
-  border-color: rgba(245, 158, 11, 0.28);
-}
+.store-card-type.tipo-ETIQUETA { --store-type-ink: var(--store-etiqueta); }
+.store-card-type.tipo-PRESENCA { --store-type-ink: var(--store-presenca); }
+.store-card-type.tipo-RUPTURA { --store-type-ink: var(--store-ruptura); }
 
 .store-card-insights {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 14px;
+  display: grid;
+  align-content: start;
+  gap: 7px;
+  color: var(--text-dim);
   font-size: 12px;
 }
 
-.store-card-footer {
+.store-card-last-audit,
+.store-card-cost {
+  display: flex;
   align-items: center;
-  color: var(--text-dim);
+  flex-wrap: wrap;
+  gap: 5px 8px;
+}
+
+.store-card-cost strong {
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.store-card-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 9px;
+  border-top: 1px solid var(--border);
+  color: var(--store-link);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.store-card-arrow {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  background: var(--store-panel);
+}
+
+.store-card:hover .store-card-arrow,
+.store-card:focus-visible .store-card-arrow {
+  background: color-mix(in srgb, var(--store-link) 16%, var(--bg-2));
+}
+
+@container (min-width: 340px) {
+  .store-card-compliance {
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 8px;
+  }
+
+  .store-card-ring {
+    display: block;
+    grid-area: 1 / 2 / 3 / 3;
+    align-self: center;
+    box-sizing: border-box;
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    background:
+      radial-gradient(circle, var(--store-panel) 52%, transparent 55%),
+      conic-gradient(var(--store-link) var(--store-progress), var(--border-strong) 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .store-card {
+    transition: none;
+  }
 }
 
 @media (max-width: 720px) {
-  .stores-search {
+  .stores-toolbar > .spacer {
+    display: none;
+  }
+
+  .stores-period {
     width: 100%;
   }
 
-  .stores-grid {
-    grid-template-columns: 1fr;
+  .stores-period :deep(.tabs) {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    width: 100%;
   }
 
-  .store-card-stats,
-  .store-card-types {
-    grid-template-columns: 1fr;
+  .stores-period :deep(.tabs button) {
+    padding-inline: 6px;
   }
 
-  .store-card-stat-main {
-    grid-column: span 1;
-  }
-
-  .store-card-stat-main strong {
-    grid-column: 1;
-    grid-row: auto;
+  .stores-search {
+    width: 100%;
   }
 
   .stores-refresh {

@@ -269,47 +269,47 @@ defineProps({
 }
 
 /* Tema claro */
-:global([data-theme="light"]) .loading-overlay {
+[data-theme="light"] .loading-overlay {
   background: rgba(237, 244, 255, 0.10);
 }
 
-:global([data-theme="light"]) .ld-dot::before,
-:global([data-theme="light"]) .ld-dot::after {
+[data-theme="light"] .ld-dot::before,
+[data-theme="light"] .ld-dot::after {
   background-color: rgba(26, 30, 53, 0.25);
 }
 
-:global([data-theme="light"]) .ld-dot--primary::before,
-:global([data-theme="light"]) .ld-dot--primary::after {
+[data-theme="light"] .ld-dot--primary::before,
+[data-theme="light"] .ld-dot--primary::after {
   background-color: var(--primary, #6d5cff);
 }
 
-:global([data-theme="light"]) .ld-dot--accent::before,
-:global([data-theme="light"]) .ld-dot--accent::after {
+[data-theme="light"] .ld-dot--accent::before,
+[data-theme="light"] .ld-dot--accent::after {
   background-color: var(--accent, #06b6d4);
 }
 
-:global([data-theme="light"]) .ld-dot--warning::before,
-:global([data-theme="light"]) .ld-dot--warning::after {
+[data-theme="light"] .ld-dot--warning::before,
+[data-theme="light"] .ld-dot--warning::after {
   background-color: var(--warning, #f59e0b);
 }
 
-:global([data-theme="light"]) .ld-dot--danger::before,
-:global([data-theme="light"]) .ld-dot--danger::after {
+[data-theme="light"] .ld-dot--danger::before,
+[data-theme="light"] .ld-dot--danger::after {
   background-color: var(--danger, #ef4444);
 }
 
-:global([data-theme="light"]) .ld-dot--good::before,
-:global([data-theme="light"]) .ld-dot--good::after {
+[data-theme="light"] .ld-dot--good::before,
+[data-theme="light"] .ld-dot--good::after {
   background-color: #4f9cf0;
 }
 
-:global([data-theme="light"]) .ld-dot--excellent::before,
-:global([data-theme="light"]) .ld-dot--excellent::after {
+[data-theme="light"] .ld-dot--excellent::before,
+[data-theme="light"] .ld-dot--excellent::after {
   background-color: var(--success, #22c55e);
 }
 
-:global([data-theme="light"]) .ld-dot--gradient::before,
-:global([data-theme="light"]) .ld-dot--gradient::after {
+[data-theme="light"] .ld-dot--gradient::before,
+[data-theme="light"] .ld-dot--gradient::after {
   background: linear-gradient(135deg, var(--primary, #6d5cff), var(--accent, #06b6d4));
 }
 </style>

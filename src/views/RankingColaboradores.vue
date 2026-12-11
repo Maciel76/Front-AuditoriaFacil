@@ -753,7 +753,7 @@ const queryPerfilColaborador = computed(() =>
   transform: translateY(-2px);
 }
 
-:global([data-theme="light"]) .rankings-list-section {
+[data-theme="light"] .rankings-list-section {
   background: rgba(255, 255, 255, 0.82);
   border-color: rgba(89, 108, 165, 0.16);
 }
@@ -769,7 +769,7 @@ const queryPerfilColaborador = computed(() =>
   }
 }
 
-:global([data-theme="light"]) .podium-card {
+[data-theme="light"] .podium-card {
   background: linear-gradient(
     180deg,
     rgba(255, 255, 255, 0.94),
@@ -777,7 +777,7 @@ const queryPerfilColaborador = computed(() =>
   );
 }
 
-:global([data-theme="light"]) .podium-card.rank-1 {
+[data-theme="light"] .podium-card.rank-1 {
   background: linear-gradient(
     180deg,
     rgba(255, 255, 255, 0.96),
@@ -785,7 +785,7 @@ const queryPerfilColaborador = computed(() =>
   );
 }
 
-:global([data-theme="light"]) .podium-card.rank-2 {
+[data-theme="light"] .podium-card.rank-2 {
   background: linear-gradient(
     180deg,
     rgba(226, 232, 240, 0.84),
@@ -793,7 +793,7 @@ const queryPerfilColaborador = computed(() =>
   );
 }
 
-:global([data-theme="light"]) .podium-card.rank-3 {
+[data-theme="light"] .podium-card.rank-3 {
   background: linear-gradient(
     180deg,
     rgba(255, 255, 255, 0.96),
@@ -802,13 +802,13 @@ const queryPerfilColaborador = computed(() =>
   border-color: rgba(148, 163, 184, 0.36);
 }
 
-:global([data-theme="light"]) .podium-card.rank-1 .podium-rank {
+[data-theme="light"] .podium-card.rank-1 .podium-rank {
   background: rgba(255, 255, 255, 0.98);
   border-color: rgba(217, 119, 6, 0.28);
   color: #b45309;
 }
 
-:global([data-theme="light"]) .podium-card.rank-2 .podium-rank {
+[data-theme="light"] .podium-card.rank-2 .podium-rank {
   background: linear-gradient(
     180deg,
     rgba(248, 250, 252, 0.98),
@@ -818,7 +818,7 @@ const queryPerfilColaborador = computed(() =>
   color: #64748b;
 }
 
-:global([data-theme="light"]) .podium-card.rank-3 .podium-rank {
+[data-theme="light"] .podium-card.rank-3 .podium-rank {
   background: rgba(255, 255, 255, 0.98);
   border-color: rgba(194, 65, 12, 0.22);
   color: #c2410c;

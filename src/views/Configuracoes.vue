@@ -885,7 +885,7 @@ async function salvarEdicaoUsuario() {
   opacity: 0;
 }
 
-:global([data-theme="light"]) .crop-dialog {
+[data-theme="light"] .crop-dialog {
   background: rgba(255, 255, 255, 0.98);
 }
 

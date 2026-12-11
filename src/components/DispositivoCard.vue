@@ -1,19 +1,53 @@
 <script setup>
-import { onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, useId, watch } from "vue";
+import DispositivoIlustracao from "@/components/DispositivoIlustracao.vue";
 import { animate, createScope, stagger } from "@/vendor/animejs/anime.esm.min.js";
 
 const props = defineProps({
   item: { type: Object, required: true },
   salvando: Boolean,
   editavel: { type: Boolean, default: true },
+  autoatendimento: Boolean,
+  retiradaBloqueada: Boolean,
 });
-defineEmits(["alternar", "aviso"]);
+const emit = defineEmits(["alternar", "aviso", "base", "movimentar"]);
 const root = ref(null);
-const labels = { LIVRE: "Livre", EM_USO: "Em uso", AVISO: "Aviso" };
-const proximos = { LIVRE: "Em uso", EM_USO: "Livre" };
+const labels = { LIVRE: "Disponível", EM_USO: "Em uso", AVISO: "Aviso", SEM_BASE: "Fora base" };
+const menuId = useId();
+const menuAberto = ref(false);
+const gatilho = ref(null);
+const nomeColetor = computed(() => `Coletor ${String(props.item.base).padStart(2, "0")}`);
+const semColetor = computed(() => props.item.status === "SEM_BASE" ||
+  (props.item.status === "AVISO" && props.item.statusAnteriorAviso === "SEM_BASE"));
+const podeAlternar = computed(() => props.editavel && props.item.status !== "SEM_BASE");
+const acaoPortal = computed(() => {
+  if (!props.autoatendimento) return "";
+  if (props.item.comigo) return "Devolver";
+  return props.item.status === "LIVRE" ? "Retirar" : "";
+});
+const proximos = { LIVRE: "Em uso", EM_USO: "Disponível" };
 let scope, observer, media;
 let loops = [];
 let visible = false;
+
+function alternarMenu() {
+  menuAberto.value = !menuAberto.value;
+  if (menuAberto.value) gatilho.value?.focus();
+}
+
+function fecharAoSair(event) {
+  if (!event.currentTarget.contains(event.relatedTarget)) menuAberto.value = false;
+}
+
+function fecharMenu() {
+  menuAberto.value = false;
+  gatilho.value?.focus();
+}
+
+function escolherAcao(acao) {
+  fecharMenu();
+  emit(acao, props.item);
+}
 
 function playback() {
   loops.forEach((loop) => visible && !document.hidden ? loop.resume() : loop.pause());
@@ -67,31 +101,41 @@ onBeforeUnmount(() => {
 
 <template>
   <article ref="root" class="device-card" :class="`is-${item.status.toLowerCase()}`" :aria-busy="salvando">
-    <button type="button" class="device-card-toggle"
-      :aria-label="`Base ${String(item.base).padStart(2, '0')}, ${labels[item.status]}${item.status === 'AVISO' ? '. Ver aviso' : editavel ? '. Clique para ' + proximos[item.status] : ''}`"
-      :aria-disabled="!editavel && item.status !== 'AVISO'"
-      @click="item.status === 'AVISO' ? $emit('aviso', item) : editavel && $emit('alternar', item)"></button>
-    <span class="device-card-top"><span>Base {{ String(item.base).padStart(2, '0') }}</span>
-      <button type="button" class="device-add-alert" :class="{ active: item.status === 'AVISO' }"
-        :disabled="salvando || (!editavel && item.status !== 'AVISO')"
-        :aria-label="`${item.status === 'AVISO' ? 'Ver aviso' : 'Adicionar aviso'} da Base ${String(item.base).padStart(2, '0')}`"
-        :title="item.status === 'AVISO' ? 'Ver ou editar aviso' : 'Adicionar aviso e observação'"
-        @click.stop="$emit('aviso', item)"><fa :icon="salvando ? 'spinner' : 'plus'" :spin="salvando" /></button>
+    <button v-if="!autoatendimento" type="button" class="device-card-toggle"
+      :aria-label="`${nomeColetor}, ${labels[item.status]}${item.status === 'AVISO' ? '. Ver aviso' : podeAlternar ? '. Clique para marcar como ' + proximos[item.status] : ''}`"
+      :aria-disabled="!podeAlternar && item.status !== 'AVISO'"
+      @click="item.status === 'AVISO' ? $emit('aviso', item) : podeAlternar && $emit('alternar', item)"></button>
+    <div class="device-card-top">
+      <span>{{ nomeColetor }}</span>
+      <div v-if="!autoatendimento" class="device-card-actions" @focusout="fecharAoSair" @keydown.esc.stop.prevent="fecharMenu">
+        <button ref="gatilho" type="button" class="device-add-alert" :class="{ active: item.status === 'AVISO' }"
+          :disabled="salvando || (!editavel && item.status !== 'AVISO')"
+          :aria-label="`Opções do ${nomeColetor}`" :aria-expanded="menuAberto" :aria-controls="menuId"
+          title="Opções do coletor" @click="alternarMenu">
+          <fa :icon="salvando ? 'spinner' : 'plus'" :spin="salvando" />
+        </button>
+        <div v-show="menuAberto" :id="menuId" class="device-action-menu">
+          <button type="button" @click="escolherAcao('aviso')">
+            <fa icon="triangle-exclamation" aria-hidden="true" /> Aviso
+          </button>
+          <button v-if="editavel" type="button" :disabled="item.status === 'AVISO'"
+            :title="item.status === 'AVISO' ? 'Remova o aviso antes de mudar a base' : semColetor ? 'Retornar à base' : 'Marcar como fora da base'"
+            @click="escolherAcao('base')">
+            <fa icon="boxes-stacked" aria-hidden="true" /> {{ semColetor ? 'Voltar à base' : 'Base' }}
+          </button>
+        </div>
+      </div>
+    </div>
+    <DispositivoIlustracao :status="item.status" :vazio="semColetor" />
+    <strong class="device-state">{{ autoatendimento && item.comigo && item.status !== 'AVISO' ? 'Com você' : labels[item.status] }}</strong>
+    <button v-if="acaoPortal" type="button" class="device-portal-action"
+      :disabled="salvando || (!item.comigo && retiradaBloqueada)"
+      :aria-label="`${acaoPortal} ${nomeColetor}`" @click="emit('movimentar', item)">
+      {{ acaoPortal }}
+    </button>
+    <span v-if="item.responsavelAcesso && item.responsavel" class="device-borrower" :title="item.responsavel">
+      {{ item.responsavel }}
     </span>
-    <span class="device-illustration" aria-hidden="true">
-      <span class="device-aura"></span>
-      <span class="device-dock"><span class="device-dock-slot"></span><span class="device-dock-led"></span></span>
-      <span class="device-handset">
-        <span class="device-speaker"></span>
-        <span class="device-screen"><span class="device-screen-glass"></span>
-          <span v-if="item.status === 'EM_USO'" class="device-wave"><i v-for="n in 11" :key="n"></i></span>
-          <svg v-else-if="item.status === 'AVISO'" class="device-alert-mark" width="27" height="27" viewBox="0 0 24 24" fill="none"><path d="m12 3 10 17H2L12 3Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M12 9v5m0 3v.1" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-          <svg v-else class="device-ready" width="23" height="23" viewBox="0 0 24 24" fill="none"><path d="m7 12 3 3 7-7" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        </span><span class="device-home"></span>
-      </span>
-      <span class="device-indicators"><i></i><i></i><i></i></span>
-    </span>
-    <strong class="device-state">{{ labels[item.status] }}</strong>
     <span v-if="item.status === 'AVISO' && item.observacao" class="device-note" :title="item.observacao">{{ item.observacao }}</span>
   </article>
 </template>

@@ -4,6 +4,7 @@ import AppChart from "@/components/AppChart.vue";
 import ColaboradorAvatar from "@/components/ColaboradorAvatar.vue";
 import Loader from "@/components/Loader.vue";
 import MascoteGato from "@/components/MascoteGato.vue";
+import TituloConquista from "@/components/TituloConquista.vue";
 import { resolverUrlMidia, isImagemMidia } from "@/utils/media";
 import { nivelConquistaNoPerfil } from "@/utils/conquistasPerfil";
 import { estiloFundoPerfil } from "@/utils/fundosPerfil";
@@ -286,7 +287,7 @@ function selecionarConquista(conquista) {
 
           <div class="perfil-publico-hero-identidade">
             <strong>{{ colaborador.nome }}</strong>
-            <span v-if="colaborador.tituloPerfil" class="perfil-publico-titulo" :style="{ color: colaborador.tituloPerfil.cor }"><fa :icon="colaborador.tituloPerfil.icone" /> {{ colaborador.tituloPerfil.nome }}</span>
+            <TituloConquista class="perfil-publico-titulo" :titulo="colaborador.tituloPerfil" />
           </div>
         </div>
 
@@ -602,7 +603,7 @@ function selecionarConquista(conquista) {
 .perfil-publico-hero-identidade {
   min-width: 0;
 }
-.perfil-publico-titulo { display: flex; align-items: center; gap: 6px; margin: 6px 0; font-size: 12px; font-weight: 700; }
+.perfil-publico-titulo { margin: 6px 0; }
 
 .perfil-publico-hero-copy strong {
   display: block;

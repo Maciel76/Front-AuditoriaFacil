@@ -2846,7 +2846,7 @@ defineExpose({
   font-size: 13px;
 }
 
-:global([data-theme="light"]) .report-summary-card {
+[data-theme="light"] .report-summary-card {
   background: linear-gradient(
     180deg,
     rgba(255, 255, 255, 0.94),
@@ -2854,7 +2854,7 @@ defineExpose({
   );
 }
 
-:global([data-theme="light"]) .corridor-card {
+[data-theme="light"] .corridor-card {
   background: linear-gradient(
     180deg,
     rgba(255, 255, 255, 0.95),
@@ -2862,11 +2862,11 @@ defineExpose({
   );
 }
 
-:global([data-theme="light"]) .global-overlay-backdrop {
+[data-theme="light"] .global-overlay-backdrop {
   background: rgba(28, 36, 61, 0.36);
 }
 
-:global([data-theme="light"]) .global-overlay-panel {
+[data-theme="light"] .global-overlay-panel {
   background: linear-gradient(
     180deg,
     color-mix(in srgb, white 91%, var(--report-accent-soft)),
@@ -2874,33 +2874,33 @@ defineExpose({
   );
 }
 
-:global([data-theme="light"]) .global-overlay-panel {
+[data-theme="light"] .global-overlay-panel {
   --overlay-surface: rgba(255, 255, 255, 0.82);
   --overlay-surface-strong: rgba(240, 245, 255, 0.92);
   --overlay-line: rgba(62, 84, 146, 0.16);
 }
 
-:global([data-theme="light"]) .report-status-pill.status-excellent {
+[data-theme="light"] .report-status-pill.status-excellent {
   background: rgba(22, 163, 74, 0.12);
   color: #15803d;
 }
 
-:global([data-theme="light"]) .report-status-pill.status-good {
+[data-theme="light"] .report-status-pill.status-good {
   background: rgba(37, 99, 235, 0.12);
   color: #1d4ed8;
 }
 
-:global([data-theme="light"]) .report-status-pill.status-warn {
+[data-theme="light"] .report-status-pill.status-warn {
   background: rgba(217, 119, 6, 0.14);
   color: #b45309;
 }
 
-:global([data-theme="light"]) .report-status-pill.status-critical {
+[data-theme="light"] .report-status-pill.status-critical {
   background: rgba(220, 38, 38, 0.12);
   color: #b91c1c;
 }
 
-:global([data-theme="light"]) .overlay-products-filter {
+[data-theme="light"] .overlay-products-filter {
   background: rgba(255, 255, 255, 0.78);
 }
 
@@ -2929,7 +2929,7 @@ defineExpose({
   filter: blur(10px);
 }
 
-:global([data-theme="light"]) .corridor-mark {
+[data-theme="light"] .corridor-mark {
   background: rgba(231, 237, 255, 0.88);
 }
 
