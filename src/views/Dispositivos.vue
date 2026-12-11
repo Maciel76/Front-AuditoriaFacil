@@ -96,9 +96,7 @@ async function disponibilizarLink() {
   try {
     const { data } = await api.post("/dispositivos/link", {}, { params: { lojaId: lojaAtual } });
     if (disposed || lojaAtual !== lojaId.value) return;
-    const destino = new URL(window.location.href);
-    destino.pathname = "/coletores";
-    destino.search = "";
+    const destino = new URL("/coletores", window.location.origin);
     destino.hash = data.chave;
     linkColetores.value = destino.href;
     try {
